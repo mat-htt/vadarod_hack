@@ -1,7 +1,7 @@
 import { errorFromResponse, toApiError } from './errors'
 import { readEventStream } from './sse'
 import type { AgentApi } from './client'
-import type { Account, AuditEntry, ConfirmResponse } from './types'
+import type { Account, AuditEntry, ConfirmResponse, DevCatalog } from './types'
 
 async function json<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
@@ -42,5 +42,11 @@ export const httpApi: AgentApi = {
 
   async resetDemo() {
     await json<{ status: string }>('/api/demo/reset', { method: 'POST' })
+  },
+
+  getScenarios: () => json<DevCatalog>('/api/dev/scenarios'),
+
+  async bankFail(code = 'BANK_UNAVAILABLE') {
+    await json<{ status: string }>('/api/dev/bank-fail', { method: 'POST', body: JSON.stringify({ code }) })
   },
 }

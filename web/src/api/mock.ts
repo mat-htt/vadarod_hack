@@ -138,6 +138,14 @@ export const mockApi: AgentApi = {
     return structuredClone(audit)
   },
 
+  async getScenarios() {
+    throw new ApiError('NOT_AVAILABLE', 'Каталог сценариев приходит с бэкенда. В режиме заглушек он недоступен — запустите агента.')
+  },
+
+  async bankFail() {
+    throw new ApiError('NOT_AVAILABLE', 'Сбой банка можно включить только на живом бэкенде.')
+  },
+
   async resetDemo() {
     await sleep(200)
     account = structuredClone(INITIAL_ACCOUNT)

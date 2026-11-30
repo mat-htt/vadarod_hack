@@ -168,3 +168,31 @@ export interface AuditEntry {
 export interface ApiErrorBody {
   error: { code: string; message: string }
 }
+
+// ---------- dev-вкладка: GET /api/dev/scenarios ----------
+
+export type ScenarioStatus = 'ready' | 'planned'
+export type ScenarioKind = 'chat' | 'bank_fail'
+
+export interface DevScenario {
+  id: string
+  title: string
+  prompt: string
+  expect: string
+  status: ScenarioStatus
+  kind: ScenarioKind
+  expect_error: string | null
+  expect_event: string | null
+}
+
+export interface DevScenarioGroup {
+  id: string
+  title: string
+  items: DevScenario[]
+}
+
+export interface DevCatalog {
+  provider: string
+  model: string | null
+  groups: DevScenarioGroup[]
+}

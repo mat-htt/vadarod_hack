@@ -106,3 +106,7 @@ class BankClient:
 
     def reset(self) -> dict:
         return self._request("POST", "/admin/reset")
+
+    def fail_next(self, code: str) -> dict:
+        """Демо: следующий запрос к банку вернёт ошибку code."""
+        return self._request("POST", "/admin/fail-next", json={"code": code})

@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { isMock } from './api'
 import { AccountPanel, type Suggestion } from './components/AccountPanel'
 import { AuditLog } from './components/AuditLog'
 import { Chat, type ChatHandle } from './components/Chat'
+import { DevPanel } from './components/DevPanel'
 import { TracePanel } from './components/TracePanel'
 import { btnGhost } from './components/ui'
 import { useAgent } from './state/useAgent'
@@ -15,10 +16,25 @@ const SUGGESTIONS: Suggestion[] = [
   { text: 'Переведи Петрову 300 за дизайн баннера', hint: 'ошибка: неверный УНП получателя' },
 ]
 
+type Tab = 'chat' | 'dev'
+const tabFromHash = (): Tab => (window.location.hash === '#dev' ? 'dev' : 'chat')
+
 export default function App() {
   const { state, account, audit, resetting, send, choose, confirm, resetDemo, loadAccount } = useAgent()
   const chatRef = useRef<ChatHandle>(null)
   const [highlight, setHighlight] = useState<{ ref: string; n: number }>()
+  const [tab, setTab] = useState<Tab>(tabFromHash)
+
+  useEffect(() => {
+    const onHash = () => setTab(tabFromHash())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  function openTab(next: Tab) {
+    setTab(next)
+    window.location.hash = next === 'dev' ? 'dev' : ''
+  }
 
   const auditEntries = useMemo(() => [...state.liveAudit, ...(audit.data ?? [])], [state.liveAudit, audit.data])
 
@@ -35,6 +51,22 @@ export default function App() {
               <p className="text-xs text-muted">AI-агент бизнес-банка · все данные вымышлены</p>
             </div>
           </div>
+          <nav aria-label="Разделы" className="flex gap-1 rounded-full bg-surface p-1 shadow-soft">
+            {(['chat', 'dev'] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-current={tab === t ? 'page' : undefined}
+                onClick={() => openTab(t)}
+                className={
+                  'min-h-[40px] rounded-full px-4 text-sm font-medium transition-colors ' +
+                  (tab === t ? 'bg-accent text-white' : 'text-muted hover:text-text')
+                }
+              >
+                {t === 'chat' ? 'Чат' : 'Dev · сценарии'}
+              </button>
+            ))}
+          </nav>
           <div className="flex items-center gap-2">
             {isMock && (
               <span className="rounded-full bg-warn-soft px-3 py-1 text-xs font-medium text-warn">демо · заглушки</span>
@@ -46,7 +78,19 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-[1440px] grid-cols-1 items-start gap-4 px-4 pb-8 sm:px-6 min-[860px]:grid-cols-[minmax(0,1fr)_340px] min-[1180px]:grid-cols-[300px_minmax(0,1fr)_380px]">
+      {tab === 'dev' && (
+        <DevPanel
+          busy={state.busy}
+          resetting={resetting}
+          onReset={() => void resetDemo()}
+          onRun={(prompt) => {
+            openTab('chat')
+            void send(prompt)
+          }}
+        />
+      )}
+
+      <main hidden={tab !== 'chat'} className="mx-auto grid max-w-[1440px] grid-cols-1 items-start gap-4 px-4 pb-8 sm:px-6 min-[860px]:grid-cols-[minmax(0,1fr)_340px] min-[1180px]:grid-cols-[300px_minmax(0,1fr)_380px]">
         <AccountPanel
           account={account.data}
           error={account.error}

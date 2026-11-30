@@ -16,6 +16,7 @@ from ipcore.money import fmt_byn, money, to_str
 from pydantic import BaseModel, Field
 
 from agent import nlp
+from agent.catalog import CATALOG
 from agent.bank_client import BankAPIError, BankClient
 from agent.events import AuditLog, sse
 from agent.providers.base import AgentProvider, Runtime
@@ -33,6 +34,10 @@ class ChatRequest(BaseModel):
 class ConfirmRequest(BaseModel):
     draft_id: str
     token: str
+
+
+class BankFail(BaseModel):
+    code: str = "BANK_UNAVAILABLE"
 
 
 class AccountPatch(BaseModel):
@@ -127,6 +132,18 @@ def create_app(bank_http: httpx.Client | None = None, settings: Settings | None 
     @app.get("/api/audit")
     def get_audit():
         return audit.list()
+
+    @app.get("/api/dev/scenarios")
+    def dev_scenarios():
+        """Dev-вкладка: всё, что умеет агент, и что запланировано."""
+        return {"provider": brain.name, "model": getattr(getattr(brain, "client", None), "model", None),
+                "groups": CATALOG}
+
+    @app.post("/api/dev/bank-fail")
+    def dev_bank_fail(body: BankFail):
+        BankClient(http).fail_next(body.code)
+        audit.add(f"Dev: следующий запрос к банку вернёт {body.code}", "user")
+        return {"status": "ok", "code": body.code}
 
     @app.post("/api/demo/reset")
     def reset():
