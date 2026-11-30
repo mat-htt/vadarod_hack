@@ -200,3 +200,27 @@ def test_reset_restores_demo(client):
     assert client.post("/admin/reset").json() == {"status": "ok"}
     assert client.get("/accounts/me/balance").json()["available"] == "18420.55"
     assert len(client.get("/invoices", params={"status": "unpaid"}).json()) == 5
+
+
+# --- ЕРИП ---------------------------------------------------------------------
+
+def test_erip_search_and_pay(client):
+    found = client.get("/erip/services", params={"q": "интернет"}).json()
+    assert [s["id"] for s in found] == ["er_01"]
+    assert found[0]["to_pay"] == "89.90"
+    assert len(client.get("/erip/services").json()) == 4
+    assert [s["id"] for s in client.get("/erip/services", params={"q": "коммуналку"}).json()] == ["er_03"]
+
+    draft = prepare(client, [{"erip_service_id": "er_01", "amount": "89.90", "purpose": "Интернет, декабрь"}]).json()
+    assert draft["items"][0]["counterparty"] == "ЕРИП · Интернет «СетьПлюс»"
+    assert draft["balance_after"] == "18330.65"
+    client.post("/payments/confirm", json={"draft_id": draft["draft_id"], "token": draft["token"]})
+    assert client.get("/accounts/me/balance").json()["available"] == "18330.65"
+    assert client.get("/erip/services/er_01").json()["to_pay"] == "0.00"
+    last = client.get("/transactions", params={"date_from": "2026-11-30"}).json()[-1]
+    assert last["category"] == "Связь и интернет" and last["purpose"].startswith("ЕРИП: Интернет")
+
+
+def test_erip_unknown_service(client):
+    resp = prepare(client, [{"erip_service_id": "er_99", "amount": "10.00", "purpose": "x"}])
+    assert error_code(resp) == "NOT_FOUND"

@@ -38,6 +38,9 @@ MODEL_TOOLS = [
     _fn("get_account_summary", "Баланс счёта и список неоплаченных счетов поставщиков."),
     _fn("find_counterparty", "Найти получателя по фамилии, торговому названию или УНП. Может вернуть несколько.",
         {"query": {"type": "string", "description": "фамилия, название или УНП, например «Иванов»"}}, ["query"]),
+    _fn("find_erip_service", "Найти услугу ЕРИП, которую оплачивает ИП (интернет, связь, коммунальные, "
+        "электроэнергия): код услуги, лицевой счёт и сумма к оплате.",
+        {"query": {"type": "string", "description": "что оплатить, например «интернет»"}}, ["query"]),
     _fn("get_transactions", "Операции по счёту с фильтрами.",
         {"date_from": _DATE, "date_to": _DATE, "direction": {"type": "string", "enum": ["in", "out"]},
          "category": {"type": "string"}, "counterparty_id": {"type": "string"}}),
@@ -52,8 +55,10 @@ MODEL_TOOLS = [
     _fn("prepare_payment", "Подготовить черновик платежа (одного или нескольких). Деньги НЕ списываются: "
         "пользователь подтвердит кнопкой.",
         {"items": {"type": "array", "items": {"type": "object", "properties": {
-            "counterparty_id": {"type": "string"}, "amount": _MONEY, "purpose": {"type": "string"},
-            "invoice_id": {"type": "string"}}, "required": ["counterparty_id", "amount", "purpose"]}},
+            "counterparty_id": {"type": "string", "description": "получатель; для ЕРИП не нужен"},
+            "erip_service_id": {"type": "string", "description": "услуга ЕРИП вместо получателя"},
+            "amount": _MONEY, "purpose": {"type": "string"},
+            "invoice_id": {"type": "string"}}, "required": ["amount", "purpose"]}},
          "min_balance": _MONEY}, ["items"]),
     _fn("ask_user", "Задать пользователю уточняющий вопрос, когда запрос неоднозначен.",
         {"question": {"type": "string"},
@@ -158,6 +163,10 @@ class LLMAgent:
         res = yield from t.tool("find_counterparty", query=query)
         return [{"id": c["id"], "name": c["display"], "note": c["note"], "kind": c["kind"]} for c in res.data]
 
+    def _tool_find_erip_service(self, t: Turn, state: _State, query: str) -> Exec:
+        res = yield from t.tool("find_erip", query=query)
+        return [{k: s[k] for k in ("id", "code", "name", "account", "to_pay")} for s in res.data]
+
     def _tool_get_transactions(self, t: Turn, state: _State, **filters) -> Exec:
         res = yield from t.tool("get_transactions", **filters)
         rows = res.data[-50:]
@@ -208,16 +217,18 @@ class LLMAgent:
             inv = yield from t.tool("get_invoices")
             self._remember_invoices(state, inv)
         invoices = [state.invoices[i["invoice_id"]] for i in items if i.get("invoice_id") in state.invoices]
-        if not state.warnings:
+        people = [i for i in items if i.get("counterparty_id")]
+        if people and not state.warnings:
             checked = yield from t.tool(
-                "check_counterparties", "Проверка получателей", counterparty_ids=[i["counterparty_id"] for i in items],
+                "check_counterparties", "Проверка получателей", counterparty_ids=[i["counterparty_id"] for i in people],
                 invoices=invoices, raw_comments=state.raw_comments,
-                amounts={i["counterparty_id"]: i["amount"] for i in items if not i.get("invoice_id")})
+                amounts={i["counterparty_id"]: i["amount"] for i in people if not i.get("invoice_id")})
             if checked.data["invalid"]:
                 bad = next(c for c in checked.checks if not c.ok and c.blocking)
                 raise ToolError(bad.code, bad.text)
             state.warnings = checked.data["warnings"]
-        clean = [{k: i[k] for k in ("counterparty_id", "amount", "purpose", "invoice_id") if i.get(k)} for i in items]
+        keys = ("counterparty_id", "erip_service_id", "amount", "purpose", "invoice_id")
+        clean = [{k: i[k] for k in keys if i.get(k)} for i in items]
         draft = yield from t.tool("prepare_payment", f"prepare_payment ×{len(clean)}" if len(clean) > 1 else None,
                                   items=clean, min_balance=to_str(state.reserve or 0))
         state.draft = draft

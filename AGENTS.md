@@ -88,8 +88,10 @@ web (5173) ──HTTP/SSE──▶ agent (8000) ──HTTP──▶ bank (8001)
 | GET | `/transactions` | фильтры: `date_from`, `date_to`, `direction=in\|out`, `counterparty_id`, `category` |
 | GET | `/counterparties` | `?q=` поиск по имени, торговому названию или УНП (подстрока, без учёта регистра); может вернуть несколько |
 | GET | `/counterparties/{id}` | один контрагент; поле `display` — имя для показа |
+| GET | `/erip/services` | `?q=` услуги ЕРИП, которые оплачивает ИП: код, лицевой счёт, `to_pay`; только лучшие совпадения |
+| GET | `/erip/services/{id}` | одна услуга ЕРИП |
 | GET | `/invoices` | `?status=unpaid\|paid\|all` счета к оплате, по умолчанию unpaid |
-| POST | `/payments/prepare` | черновик: `{items: [{counterparty_id, amount, purpose, invoice_id?}], idempotency_key}` → `{draft_id, token, expires_at, items, total, balance_after}` |
+| POST | `/payments/prepare` | черновик: `{items: [{counterparty_id \| erip_service_id, amount, purpose, invoice_id?}], idempotency_key}` → `{draft_id, token, expires_at, items, total, balance_after}` |
 | POST | `/payments/confirm` | `{draft_id, token}` → `{status: "done", payment_ids: [...]}`. Токен одноразовый |
 | PATCH | `/accounts/me` | смена налогового режима |
 | POST | `/admin/reset` | вернуть демо-данные к исходным |
@@ -243,6 +245,7 @@ web (5173) ──HTTP/SSE──▶ agent (8000) ──HTTP──▶ bank (8001)
 |---|---|
 | «оплати все» / «все счета» (+ «оставь N») | пакетная оплата с минимальным остатком |
 | «заплати» / «переведи» / «оплати» + имя, торговое название или «счёт N» | платёж получателю; несколько совпадений → `clarify` |
+| «ЕРИП» или «оплати» + интернет / связь / коммуналка / электроэнергия | платёж через ЕРИП; несколько услуг → `clarify` |
 | «потратил» / «ушло» / «расход» (+ категория, месяц) | расходы по категории |
 | «поступлен» / «пришло» / «больше всех» | поступления и главные плательщики |
 | «баланс» / «на счёте» / «сколько денег» | баланс и неоплаченные счета |

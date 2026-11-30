@@ -93,6 +93,12 @@ class BankClient:
     def counterparty(self, cp_id: str) -> dict:
         return self._request("GET", f"/counterparties/{cp_id}")
 
+    def erip_services(self, q: str | None = None) -> list[dict]:
+        return self._request("GET", "/erip/services", params={"q": q} if q else None)
+
+    def erip_service(self, service_id: str) -> dict:
+        return self._request("GET", f"/erip/services/{service_id}")
+
     def invoices(self, status: str = "unpaid") -> list[dict]:
         return self._request("GET", "/invoices", params={"status": status})
 

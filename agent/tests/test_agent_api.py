@@ -216,3 +216,25 @@ def test_spend_wording(env):
     agent, _ = env
     text = of(chat(agent, "Сколько я потратил на рекламу в ноябре?"), "message")[0]["text"]
     assert "по категории «Реклама»" in text and "(1 операция)" in text
+
+
+# --- ЕРИП ---------------------------------------------------------------------
+
+def test_erip_internet(env):
+    agent, bank = env
+    events = chat(agent, "Оплати интернет через ЕРИП")
+    card = of(events, "confirm_request")[0]
+    assert card["payments"][0]["counterparty"] == "ЕРИП · Интернет «СетьПлюс»"
+    assert card["total"] == "89.90" and card["balance_after"] == "18330.65"
+    assert next(s for s in of(events, "step") if s["kind"] == "check")["status"] == "done"
+    done = agent.post("/api/payments/confirm", json={"draft_id": card["draft_id"], "token": card["token"]})
+    assert done.json()["balance"] == "18330.65"
+
+
+def test_erip_needs_choice_when_ambiguous(env):
+    agent, _ = env
+    events = chat(agent, "Оплати коммунальные и электроэнергию через ЕРИП")
+    options = of(events, "clarify")[0]["options"]
+    assert {o["id"] for o in options} == {"er_03", "er_04"}
+    card = of(chat(agent, options[0]["label"], choice_id="er_04"), "confirm_request")[0]
+    assert card["total"] == "71.20"

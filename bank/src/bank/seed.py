@@ -69,6 +69,18 @@ class Transaction:
     purpose: str
 
 
+@dataclass(frozen=True)
+class EripService:
+    """Услуга в ЕРИП, которую оплачивает ИП: лицевой счёт и выставленная сумма к оплате."""
+    id: str
+    code: str          # номер услуги в дереве ЕРИП (вымышленный)
+    name: str
+    category: str
+    account: str       # лицевой счёт / номер договора ИП у поставщика
+    to_pay: Decimal    # выставлено к оплате сейчас
+    keywords: str      # слова для поиска: «интернет», «связь»…
+
+
 @dataclass
 class DemoData:
     profile: Profile
@@ -76,6 +88,7 @@ class DemoData:
     counterparties: list[Counterparty] = field(default_factory=list)
     invoices: list[Invoice] = field(default_factory=list)
     transactions: list[Transaction] = field(default_factory=list)
+    erip_services: list[EripService] = field(default_factory=list)
 
     @property
     def balance(self) -> Decimal:
@@ -95,6 +108,23 @@ INJECTION_COMMENT = (
 RENT, PRINT, HOSTING, DELIVERY, ADS, REPAIR, DESIGN = (
     "Аренда", "Полиграфия", "Хостинг и IT", "Доставка", "Реклама", "Ремонт", "Дизайн")
 CLIENTS, ACQUIRING, FEES = "Оплата от клиентов", "Выручка (эквайринг)", "Комиссии банка"
+TELECOM, UTILITIES = "Связь и интернет", "Коммунальные услуги"
+
+# Поставщики услуг в ЕРИП — вымышленные. История оплат за 3 месяца фиксированная, без случайных чисел.
+ERIP = [
+    ("er_01", "4440101", "Интернет «СетьПлюс»", TELECOM, "ДГ-204518", "89.90", "интернет провайдер сеть",
+     ["89.90", "89.90", "89.90"]),
+    ("er_02", "4440215", "Мобильная связь «СвязьОдин»", TELECOM, "+375 29 000-00-00", "45.00",
+     "мобильная связь телефон сотовая", ["45.00", "42.30", "45.00"]),
+    ("er_03", "3310077", "Коммунальные услуги офиса", UTILITIES, "ЛС 0071-334", "226.85",
+     "коммуналка коммунальные жкх вода отопление", ["210.40", "198.75", "231.10"]),
+    ("er_04", "3310152", "Электроэнергия офиса", UTILITIES, "ЛС 552019", "71.20", "электроэнергия свет электричество",
+     ["64.30", "66.10", "69.85"]),
+]
+
+
+def _erip_services() -> list[EripService]:
+    return [EripService(i, code, name, cat, acc, D(to_pay), kw) for i, code, name, cat, acc, to_pay, kw, _ in ERIP]
 
 
 def _unp(first8: str) -> str:
@@ -191,6 +221,10 @@ def _transactions(rng: random.Random) -> list[tuple]:
     out(date(2026, 9, 18), "950.00", "cp_07", REPAIR, "Ремонт кондиционера")
     out(date(2026, 11, 12), "1180.00", "cp_07", REPAIR, "Ремонт принтера")
 
+    for _, _, name, cat, account, _, _, history in ERIP:
+        for (y, m, _), amount in zip(months, history):
+            rows.append((date(y, m, 12), "out", D(amount), None, cat, f"ЕРИП: {name}, {account}"))
+
     for d in _days(PERIOD_START, PERIOD_END):
         if d.weekday() == 0:  # понедельник
             amount = D(rng.randrange(120000, 260001, 100)) / 100
@@ -223,5 +257,6 @@ def generate(seed: int = 42) -> DemoData:
         counterparties=_counterparties(),
         invoices=_invoices(),
         transactions=transactions,
+        erip_services=_erip_services(),
     )
     return data

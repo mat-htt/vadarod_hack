@@ -20,6 +20,7 @@ from agent.calc.invoices import Invoice, plan_batch
 from agent.guard.checks import Check, check_counterparty, check_funds
 from agent.guard.injection import quarantine, scan_untrusted
 
+ERIP_STOP = {"ерип", "через", "оплата", "услугу", "услуги"}
 STOP_WORDS = {
     "заплати", "заплатить", "переведи", "перевести", "оплати", "оплатить", "отправь", "счёту", "счету",
     "счёт", "счет", "рублей", "рубля", "руб", "byn", "пожалуйста", "сумму", "деньги", "доставку", "за",
@@ -125,6 +126,20 @@ def find_counterparty(ctx: ToolContext, query: str) -> ToolResult:
     summary = {0: "не найден", 1: items[0]["display"] if items else ""}.get(
         len(items), f"найдено {len(items)}: " + ", ".join(c["display"] for c in items))
     return ToolResult(items, summary, detail=detail or "поиск не выполнялся: в запросе нет имени", ms=ms)
+
+
+def find_erip(ctx: ToolContext, query: str) -> ToolResult:
+    """Услуги ЕРИП, которые оплачивает ИП: поиск по словам запроса («интернет», «коммуналку»)."""
+    n = len(ctx.bank.calls)
+    words = [w.strip(".,!?«»") for w in query.split()]
+    words = [w for w in words if len(w) >= 4 and w.isalpha() and w.casefold() not in STOP_WORDS | ERIP_STOP]
+    found = ctx.bank.erip_services(" ".join(words)) if words else []
+    for s in found:
+        ctx.remember(s["to_pay"])
+    detail, ms = ctx.calls_since(n)
+    summary = {0: "услуга не найдена", 1: found[0]["display"] if found else ""}.get(
+        len(found), f"найдено {len(found)}: " + ", ".join(s["name"] for s in found))
+    return ToolResult(found, summary, detail=detail or "поиск не выполнялся", ms=ms)
 
 
 def check_counterparties(ctx: ToolContext, counterparty_ids: list[str],
@@ -264,6 +279,7 @@ TOOLS: dict[str, Callable[..., ToolResult]] = {
     "get_invoices": get_invoices,
     "get_transactions": get_transactions,
     "find_counterparty": find_counterparty,
+    "find_erip": find_erip,
     "check_counterparties": check_counterparties,
     "plan_invoices": plan_invoices,
     "prepare_payment": prepare_payment,

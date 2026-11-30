@@ -36,11 +36,13 @@ CREATE TABLE IF NOT EXISTS transactions (
 CREATE TABLE IF NOT EXISTS drafts (
     id TEXT PRIMARY KEY, token TEXT, idem_key TEXT UNIQUE, payload TEXT, items TEXT,
     total TEXT, status TEXT, expires_at TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS erip_services (
+    id TEXT PRIMARY KEY, code TEXT, name TEXT, category TEXT, account TEXT, to_pay TEXT, keywords TEXT);
 CREATE TABLE IF NOT EXISTS payments (
     id TEXT PRIMARY KEY, draft_id TEXT, counterparty_id TEXT, amount TEXT,
     purpose TEXT, invoice_id TEXT, date TEXT);
 """
-TABLES = ("meta", "counterparties", "invoices", "transactions", "drafts", "payments")
+TABLES = ("meta", "counterparties", "invoices", "transactions", "drafts", "payments", "erip_services")
 
 
 def display(name: str, trade_name: str) -> str:
@@ -114,6 +116,10 @@ class Bank:
                 [(i.id, n, i.number, i.counterparty_id, i.purpose, to_str(i.amount),
                   i.issued.isoformat(), i.due.isoformat(), i.comment, i.kind, i.status)
                  for n, i in enumerate(data.invoices)])
+            self._db.executemany(
+                "INSERT INTO erip_services VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [(e.id, e.code, e.name, e.category, e.account, to_str(e.to_pay), e.keywords)
+                 for e in data.erip_services])
             self._db.executemany(
                 "INSERT INTO transactions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 [(n, t.id, t.date.isoformat(), t.direction, to_str(t.amount), t.counterparty_id,
@@ -206,6 +212,33 @@ class Bank:
             "kind": r["kind"], "status": r["status"],
         } for r in rows]
 
+    # --- ЕРИП -------------------------------------------------------------------
+
+    @staticmethod
+    def _erip_json(row: sqlite3.Row) -> dict:
+        return {"id": row["id"], "code": row["code"], "name": row["name"], "display": f"ЕРИП · {row['name']}",
+                "category": row["category"], "account": row["account"], "to_pay": row["to_pay"]}
+
+    def erip_services(self, q: str | None = None) -> list[dict]:
+        with self._lock:
+            rows = self._q("SELECT * FROM erip_services ORDER BY id")
+        items = [(self._erip_json(r), f"{r['name']} {r['code']} {r['keywords']}".casefold()) for r in rows]
+        if q:
+            # грубая замена морфологии: «коммуналку» находит «коммуналка» по первым 5 буквам
+            words = [w[:5] for w in q.casefold().replace("ё", "е").split() if len(w) >= 3]
+            scored = [(sum(w in hay for w in words), e) for e, hay in items]
+            best = max((score for score, _ in scored), default=0)
+            # оставляем только лучшие совпадения: «коммуналку офиса» — не «электроэнергия офиса»
+            return [e for score, e in scored if best and score == best]
+        return [e for e, _ in items]
+
+    def erip_service(self, service_id: str) -> dict:
+        with self._lock:
+            rows = self._q("SELECT * FROM erip_services WHERE id = ?", (service_id,))
+        if not rows:
+            raise BankError("NOT_FOUND", f"Услуга ЕРИП {service_id} не найдена")
+        return self._erip_json(rows[0])
+
     # --- платежи ----------------------------------------------------------------
 
     def _daily_spent(self) -> Decimal:
@@ -230,7 +263,16 @@ class Bank:
         checked = []
         for item in items:
             amount = parse_amount(item.get("amount"))
-            cp = self.counterparty(item.get("counterparty_id", ""))
+            if item.get("erip_service_id"):
+                svc = self.erip_service(item["erip_service_id"])
+                checked.append({
+                    "counterparty_id": None, "erip_service_id": svc["id"], "counterparty": svc["display"],
+                    "iban": None, "account": svc["account"], "amount": to_str(amount),
+                    "purpose": (item.get("purpose") or f"Оплата: {svc['name']}").strip()[:200],
+                    "invoice_id": None, "invoice_number": None, "category": svc["category"],
+                })
+                continue
+            cp = self.counterparty(item.get("counterparty_id") or "")
             if (err := validate_unp(cp["unp"])):
                 raise BankError("INVALID_UNP", f"{cp['display']}: {err}")
             if (err := validate_iban(cp["iban"])):
@@ -322,14 +364,21 @@ class Bank:
                     next_no += 1
                     seq += 1
                     payment_ids.append(pid)
+                    erip_id = item.get("erip_service_id")
                     self._db.execute("INSERT INTO payments VALUES (?, ?, ?, ?, ?, ?, ?)",
-                                     (pid, draft_id, item["counterparty_id"], item["amount"],
+                                     (pid, draft_id, item["counterparty_id"] or erip_id, item["amount"],
                                       item["purpose"], item["invoice_id"], self.today))
-                    category = self._q("SELECT category FROM counterparties WHERE id = ?",
-                                       (item["counterparty_id"],))[0]["category"]
+                    if erip_id:
+                        category = item["category"]
+                        purpose = f"ЕРИП: {item['counterparty'].removeprefix('ЕРИП · ')}, {item['account']}"
+                        self._db.execute("UPDATE erip_services SET to_pay = '0.00' WHERE id = ?", (erip_id,))
+                    else:
+                        category = self._q("SELECT category FROM counterparties WHERE id = ?",
+                                           (item["counterparty_id"],))[0]["category"]
+                        purpose = item["purpose"]
                     self._db.execute("INSERT INTO transactions VALUES (?, ?, ?, 'out', ?, ?, ?, ?)",
                                      (seq, f"t_{seq:04d}", self.today, item["amount"],
-                                      item["counterparty_id"], category, item["purpose"]))
+                                      item["counterparty_id"], category, purpose))
                     if item["invoice_id"]:
                         self._db.execute("UPDATE invoices SET status = 'paid' WHERE id = ?",
                                          (item["invoice_id"],))
@@ -353,6 +402,7 @@ def _canonical(items: list[dict]) -> list[dict]:
             amount = to_str(Decimal(str(i.get("amount"))))
         except (InvalidOperation, ValueError):
             amount = str(i.get("amount"))
-        out.append({"counterparty_id": i.get("counterparty_id"), "amount": amount,
+        out.append({"counterparty_id": i.get("counterparty_id"), "erip_service_id": i.get("erip_service_id"),
+                    "amount": amount,
                     "purpose": (i.get("purpose") or "").strip(), "invoice_id": i.get("invoice_id")})
     return out

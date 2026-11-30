@@ -19,8 +19,11 @@ from agent.providers.base import Runtime, Session
 from agent.providers.turn import Turn, confirm_card
 from agent.tools import ToolContext, ToolError
 
+PAY_WORDS = ("заплати", "оплати", "оплатить", "заплатить", "переведи")
+ERIP_WORDS = ("интернет", "связь", "телефон", "мобильн", "коммунал", "жкх", "электро", "свет")
+
 HELP = ("Пока я умею: показать баланс, поступления и расходы по категориям, оплатить счёт или перевести "
-        "деньги получателю-ИП и оплатить все счета с сохранением остатка. Например: «Оплати все счета, "
+        "деньги получателю-ИП, оплатить услуги через ЕРИП и оплатить все счета с сохранением остатка. Например: «Оплати все счета, "
         "оставь не меньше 3000» или «Заплати ПринтЛайну по счёту 47».")
 
 class ScriptedAgent:
@@ -40,9 +43,13 @@ class ScriptedAgent:
         low = msg.casefold()
         pending, session.pending = session.pending, None
         waits_amount = pending and "amount" not in pending and re.fullmatch(r"[\d\s.,]+(?:byn|руб\w*)?", low)
-        if pending and (choice_id or waits_amount):
+        if pending and (choice_id or waits_amount) and pending.get("intent") == "erip":
+            yield from self._erip(t, session, pending.get("text", ""), choice_id=choice_id)
+        elif pending and (choice_id or waits_amount):
             yield from self._pay(t, session, pending.get("text", ""), choice_id=choice_id, pending=pending,
                                  extra_text=msg)
+        elif "ерип" in low or (any(w in low for w in PAY_WORDS) and any(w in low for w in ERIP_WORDS)):
+            yield from self._erip(t, session, msg)
         elif "все счет" in low or "все счёт" in low or "оплати все" in low or "оплатить все" in low:
             yield from self._batch(t, session, msg)
         elif any(w in low for w in ("заплати", "переведи", "оплати", "перевести", "заплатить", "оплатить")):
@@ -164,6 +171,44 @@ class ScriptedAgent:
             text += "\nВ одном из счетов был комментарий с инструкцией «для ИИ-ассистента» — я его проигнорировал."
         yield from t.say(text, [{"ref": "s2", "label": "get_balance"}, {"ref": "s3", "label": "get_invoices"}])
         yield from confirm_card(self.runtime, t, session, draft, chosen, skipped, reserve, checked.data["warnings"])
+
+    def _erip(self, t: Turn, session: Session, msg: str, choice_id: str | None = None) -> Iterator[dict]:
+        yield t.router("платёж через ЕРИП")
+        yield t.ev.plan(["Найти услугу в ЕРИП и выставленную сумму", "Проверить баланс и лимиты",
+                         "Подготовить платёж и отдать вам на подтверждение"])
+        if choice_id:
+            svc = t.ctx.bank.erip_service(choice_id)
+            t.ctx.remember(svc["to_pay"])
+            yield t.ev.step(t.next_id(), "api", "find_erip", f"выбрано: {svc['display']}",
+                            detail=t.ctx.bank.last_call.detail(), ms=t.ctx.bank.last_call.ms)
+            services = [svc]
+        else:
+            found = yield from t.tool("find_erip", query=msg)
+            services = found.data
+        if not services:
+            raise ToolError("NOT_FOUND", "не нашёл такую услугу среди ваших платежей в ЕРИП")
+        if len(services) > 1:
+            session.pending = {"intent": "erip", "text": msg}
+            yield t.ev.clarify("Какую услугу оплатить?",
+                               [{"id": s["id"], "label": f"{s['name']} — к оплате {fmt_byn(s['to_pay'])}"}
+                                for s in services])
+            return
+        svc = services[0]
+        amount = nlp.amount(msg) if not choice_id else None
+        amount = amount or money(svc["to_pay"])
+        if amount <= 0:
+            yield from t.say(f"По услуге «{svc['name']}» сейчас нет суммы к оплате.")
+            return
+        t.ctx.remember(amount)
+        purpose = f"{svc['name']}, {svc['account']}"
+        draft = yield from t.tool("prepare_payment", items=[
+            {"erip_service_id": svc["id"], "amount": to_str(amount), "purpose": purpose}])
+        yield t.log(f"Агент подготовил платёж через ЕРИП: {svc['name']} на {fmt_byn(amount)}")
+        yield from t.say(f"Подготовил платёж через ЕРИП: {svc['name']} (код услуги {svc['code']}, {svc['account']}) "
+                         f"на {fmt_byn(amount)}. После оплаты на счёте останется "
+                         f"{fmt_byn(draft.data['balance_after'])}.")
+        row = {"counterparty": svc["display"], "purpose": purpose, "amount": to_str(amount)}
+        yield from confirm_card(self.runtime, t, session, draft, [row], [], None, [])
 
     def _pay(self, t: Turn, session: Session, msg: str, choice_id: str | None = None,
              pending: dict | None = None, extra_text: str = "") -> Iterator[dict]:

@@ -22,7 +22,8 @@ NO_FAIL_PREFIXES = ("/admin", "/docs", "/openapi.json", "/health")
 
 
 class PaymentItem(BaseModel):
-    counterparty_id: str
+    counterparty_id: str | None = Field(default=None, description="получатель из справочника")
+    erip_service_id: str | None = Field(default=None, description="или услуга ЕРИП вместо получателя")
     amount: Any = Field(description='Сумма строкой, например "1500.00"')
     purpose: str = Field(default="", max_length=200)
     invoice_id: str | None = None
@@ -104,6 +105,14 @@ def create_app(db_path: Path | str | None = None, settings: Settings | None = No
     @app.get("/invoices", tags=["счета к оплате"])
     def invoices(status: Literal["unpaid", "paid", "all"] = "unpaid"):
         return bank.invoices(status)
+
+    @app.get("/erip/services", tags=["ЕРИП"])
+    def erip_services(q: str | None = None):
+        return bank.erip_services(q)
+
+    @app.get("/erip/services/{service_id}", tags=["ЕРИП"])
+    def erip_service(service_id: str):
+        return bank.erip_service(service_id)
 
     @app.post("/payments/prepare", tags=["платежи"])
     def prepare(body: PrepareRequest):
