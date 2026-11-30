@@ -193,8 +193,9 @@ def plan_invoices(ctx: ToolContext, invoices: list[dict], balance: str, min_bala
     data = {"available": to_str(plan.available), "chosen": [i.id for i in plan.chosen], "skipped": skipped,
             "total": to_str(plan.total), "balance_after": to_str(plan.balance_after),
             "shortfall": to_str(plan.shortfall)}
-    summary = (f"доступно {fmt_byn(plan.available, currency=False)} → {len(plan.chosen)} "
-               f"сч. на {fmt_byn(plan.total, currency=False)}")
+    n = len(plan.chosen)
+    word = "счёт" if n % 10 == 1 and n % 100 != 11 else ("счёта" if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14 else "счетов")
+    summary = f"доступно {fmt_byn(plan.available, currency=False)} → {n} {word} на {fmt_byn(plan.total, currency=False)}"
     return ToolResult(data, summary, kind="guard", detail="\n".join(formula), ms=0)
 
 
@@ -244,13 +245,15 @@ def incoming_summary(ctx: ToolContext, date_from: str, date_to: str) -> ToolResu
     rows = ctx.bank.transactions(direction="in", date_from=date_from, date_to=date_to)
     total = money(sum((money(r["amount"]) for r in rows), Decimal("0")))
     by_payer: dict[str, Decimal] = {}
+    other: dict[str, Decimal] = {}  # поступления без контрагента, например эквайринг
     for r in rows:
-        name = r["counterparty"] or r["category"]
-        by_payer[name] = by_payer.get(name, Decimal("0")) + money(r["amount"])
+        bucket, name = (by_payer, r["counterparty"]) if r["counterparty"] else (other, r["category"])
+        bucket[name] = bucket.get(name, Decimal("0")) + money(r["amount"])
     top = sorted(by_payer.items(), key=lambda kv: kv[1], reverse=True)
-    ctx.remember(total, *by_payer.values())
+    ctx.remember(total, *by_payer.values(), *other.values())
     detail, ms = ctx.calls_since(n)
-    data = {"total": to_str(total), "count": len(rows), "by_payer": [[k, to_str(v)] for k, v in top]}
+    data = {"total": to_str(total), "count": len(rows), "by_payer": [[k, to_str(v)] for k, v in top],
+            "other": [[k, to_str(v)] for k, v in other.items()]}
     return ToolResult(data, f"{len(rows)} поступлений на {fmt_byn(total, currency=False)}",
                       detail=detail, ms=ms)
 

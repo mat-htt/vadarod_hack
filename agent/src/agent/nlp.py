@@ -55,7 +55,14 @@ def purpose(text: str) -> str | None:
     if not m:
         return None
     tail = m.group(1).strip(" .!")
-    return tail[:1].upper() + tail[1:] if tail else None
+    if not tail:
+        return None
+    first, _, rest = tail.partition(" ")
+    # «за доставку» → «Доставка», «за аренду офиса» → «Аренда офиса»: грубо, но для назначения хватает
+    if len(first) > 3 and first[-1] in "ую" and first[-2] not in "уюаоеиы":
+        first = first[:-1] + ("а" if first[-1] == "у" else "я")
+    tail = f"{first} {rest}".strip()
+    return tail[:1].upper() + tail[1:]
 
 
 def month_range(text: str, today: date) -> tuple[date, date, str] | None:

@@ -187,7 +187,7 @@ def _transactions(rng: random.Random) -> list[tuple]:
         rows.append((min(last_day, PERIOD_END), "out", D("25.00"), None, FEES, f"Обслуживание счёта, {name}"))
 
     for day in sorted(rng.sample(list(_days(PERIOD_START, PERIOD_END)), 8)):
-        out(day, D(rng.randrange(150, 501, 10)), "cp_06", DELIVERY, "Курьерская доставка")
+        out(day, D(rng.randrange(350, 601, 10)), "cp_06", DELIVERY, "Курьерская доставка")  # 500 — обычная сумма
     out(date(2026, 9, 18), "950.00", "cp_07", REPAIR, "Ремонт кондиционера")
     out(date(2026, 11, 12), "1180.00", "cp_07", REPAIR, "Ремонт принтера")
 

@@ -124,8 +124,10 @@ class ScriptedAgent:
         yield ev.done()
 
     def _error(self, t: _Turn, code: str, reason: str) -> Iterator[dict]:
-        title = ERROR_TITLES.get(code)
-        text = f"{title}: {reason}" if title and title.casefold() not in reason.casefold() else reason
+        title = ERROR_TITLES.get(code, "")
+        text = reason.strip()
+        if title and text.casefold().startswith(title.casefold()):
+            text = text[len(title):].lstrip(" :—-")  # заголовок карточки фронт показывает сам
         yield t.ev.error(code, text[:1].upper() + text[1:], ERROR_OPTIONS.get(code, ["Попробовать ещё раз"]))
         yield t.log(f"Ошибка {code}: {reason}", "guard")
 
@@ -175,9 +177,13 @@ class ScriptedAgent:
         yield t.router("поступления на счёт")
         res = yield from t.tool("incoming_summary", date_from=start.isoformat(), date_to=end.isoformat())
         top = res.data["by_payer"][:3]
-        text = f"За {label} поступило {fmt_byn(res.data['total'])} ({res.data['count']} операций)."
+        n = res.data["count"]
+        text = (f"За {label} поступило {fmt_byn(res.data['total'])} "
+                f"({n} {nlp.plural(n, 'операция', 'операции', 'операций')}).")
         if top:
             text += " Больше всех заплатили: " + "; ".join(f"{name} — {fmt_byn(v)}" for name, v in top) + "."
+        for name, v in res.data["other"]:
+            text += f" {name}: {fmt_byn(v)}."
         yield from t.say(text, [{"ref": "s2", "label": "выписка"}])
 
     def _spend(self, t: _Turn, msg: str) -> Iterator[dict]:
@@ -188,8 +194,10 @@ class ScriptedAgent:
         res = yield from t.tool("spend_by_category", "spend_by_category", category=cat,
                                 date_from=start.isoformat() if start else None,
                                 date_to=end.isoformat() if end else None)
-        what = f"на «{cat}»" if cat else "всего"
-        text = f"За {label} {what} ушло {fmt_byn(res.data['total'])} ({res.data['count']} операций)."
+        what = f"по категории «{cat}»" if cat else "всего"
+        n = res.data["count"]
+        text = (f"За {label} {what} ушло {fmt_byn(res.data['total'])} "
+                f"({n} {nlp.plural(n, 'операция', 'операции', 'операций')}).")
         parts = sorted(res.data["by_counterparty"].items(), key=lambda kv: money(kv[1]), reverse=True)[:3]
         if cat and parts:
             text += " Получатели: " + "; ".join(f"{k} — {fmt_byn(v)}" for k, v in parts) + "."
@@ -287,7 +295,9 @@ class ScriptedAgent:
         if len(candidates) > 1:
             session.pending = {"text": msg, "amount": amount, "purpose": purpose, "invoice": number}
             options = [{"id": c["id"], "label": f"{c['display']} — {c['note']}"} for c in candidates]
-            yield t.ev.clarify(f"Нашёл {len(candidates)} получателей. Кому перевести?", options)
+            n = len(candidates)
+            yield t.ev.clarify(f"Нашёл {n} {nlp.plural(n, 'получателя', 'получателя', 'получателей')} "
+                               f"с таким именем. Кому перевести?", options)
             yield t.log(f"Агент попросил уточнить получателя ({len(candidates)} совпадения)")
             return
         cp = candidates[0]

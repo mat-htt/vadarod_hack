@@ -182,3 +182,37 @@ def test_reset(env):
     assert agent.post("/api/demo/reset").json() == {"status": "ok"}
     assert agent.get("/api/account").json()["balance"] == "18420.55"
     assert agent.get("/api/audit").json() == []
+
+
+# --- найдено при ручном прогоне в браузере ------------------------------------
+
+def test_ivanov_payment_wording_and_no_false_anomaly(env):
+    agent, _ = env
+    clarify = of(chat(agent, "Переведи Иванову 500 за доставку"), "clarify")[0]
+    assert clarify["question"].startswith("Нашёл 2 получателя")
+    card = of(chat(agent, "ИП Иванов И. И.", choice_id="cp_06"), "confirm_request")[0]
+    assert card["payments"][0]["purpose"] == "Доставка"
+    assert card["warnings"] == []
+
+
+def test_error_reason_does_not_repeat_title(env):
+    agent, bank = env
+    funds = of(chat(agent, "Заплати ПринтЛайну 50000 за тираж"), "error")[0]
+    assert funds["reason"].startswith("Нужно 50\u00a0000,00")
+    bank.post("/admin/fail-next", json={"code": "BANK_UNAVAILABLE"})
+    down = of(chat(agent, "Сколько денег на счёте?"), "error")[0]
+    assert down["reason"].count("Банк") == 1
+
+
+def test_top_payers_are_counterparties_only(env):
+    agent, _ = env
+    text = of(chat(agent, "Кто мне больше всех платит?"), "message")[0]["text"]
+    payers = text.split("Больше всех заплатили:")[1].split(".")[0]
+    assert "эквайринг" not in payers.casefold()
+    assert "Выручка (эквайринг):" in text
+
+
+def test_spend_wording(env):
+    agent, _ = env
+    text = of(chat(agent, "Сколько я потратил на рекламу в ноябре?"), "message")[0]["text"]
+    assert "по категории «Реклама»" in text and "(1 операция)" in text
