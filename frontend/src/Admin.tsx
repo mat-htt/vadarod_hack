@@ -40,7 +40,7 @@ interface TraceProps { rows: AuditRow[]; model?: Model; close: () => void; refre
 function TraceContents({ rows, model, close, refresh, loading }: TraceProps) {
   return <>
     <div className="rail-heading">
-      <div><Activity size={18} /><h2 id="trace-heading">Трассировка</h2></div>
+      <div><Activity size={18} /><h2>Трассировка</h2></div>
       <button type="button" className="icon-button" aria-label="Обновить трассировку" onClick={refresh} disabled={loading}><RotateCcw size={16} /></button>
       <button type="button" className="icon-button" aria-label="Закрыть трассировку" onClick={close}><PanelRightClose size={18} /></button>
     </div>

@@ -7,8 +7,9 @@ from decimal import Decimal
 from uuid import uuid4
 
 from .contracts import (
-    AccountRequest, BankError, ConfirmRequest, CounterpartyRequest, DraftRequest,
-    PaymentRequest, Role, SearchRequest, TransactionsRequest,
+    AccountRequest, AccountResult, BankError, ConfirmRequest, CounterpartyRequest,
+    CounterpartyResult, DraftRequest, PaymentRequest, PaymentResult, PaymentValidation,
+    Role, SearchRequest, TransactionResult, TransactionsRequest,
 )
 from .store import json_data, now, unp_value
 
@@ -52,13 +53,15 @@ class Bank:
         self.conn, self.role, self.conversation_id = conn, role, conversation_id
 
     def get_accounts(self):
-        return [dict(row) for row in self.conn.execute("SELECT id,name,iban,balance FROM accounts ORDER BY id")]
+        return [AccountResult.model_validate(dict(row)).model_dump() for row in self.conn.execute(
+            "SELECT id,name,iban,balance FROM accounts ORDER BY id",
+        )]
 
     def get_balance(self, request: AccountRequest):
         row = self.conn.execute("SELECT id,name,iban,balance FROM accounts WHERE id=?", (request.account_id,)).fetchone()
         if row is None:
             raise BankError("ACCOUNT_NOT_FOUND", "Расчётный счёт не найден.", status=404)
-        return dict(row)
+        return AccountResult.model_validate(dict(row)).model_dump()
 
     def search_counterparty(self, request: SearchRequest):
         query = request.query
@@ -76,7 +79,9 @@ class Bank:
         for row in self.conn.execute("SELECT id,name,unp,iban,category,aliases FROM counterparties ORDER BY name"):
             aliases = [normalized(row["name"]), *map(normalized, row["aliases"].split("|"))]
             if name in aliases or any(f" {name} " in f" {item} " for item in aliases):
-                matches.append({k: row[k] for k in ("id", "name", "unp", "iban", "category")})
+                matches.append(CounterpartyResult.model_validate({
+                    key: row[key] for key in ("id", "name", "unp", "iban", "category")
+                }).model_dump())
         return matches[:12]
 
     def _by_requisites(self, field, value):
@@ -84,7 +89,7 @@ class Bank:
         rows = self.conn.execute(
             f"SELECT id,name,unp,iban,category FROM counterparties WHERE {column}=?", (value,)
         ).fetchall()
-        return [dict(row) for row in rows]
+        return [CounterpartyResult.model_validate(dict(row)).model_dump() for row in rows]
 
     def create_counterparty(self, request: CounterpartyRequest):
         check_unp(request.unp)
@@ -94,12 +99,12 @@ class Bank:
         counterparty = {"id": uuid4().hex, "name": request.name, "unp": request.unp, "iban": iban, "category": "Прочие"}
         self.conn.execute("INSERT INTO counterparties VALUES (?,?,?,?,?,?,0)",
                           (*counterparty.values(), normalized(request.name)))
-        return counterparty
+        return CounterpartyResult.model_validate(counterparty).model_dump()
 
     def get_recent_transactions(self, request: TransactionsRequest):
         self.get_balance(request)
         since = (datetime.now(UTC) - timedelta(days=request.days)).isoformat() if request.days else ""
-        return [dict(row) for row in self.conn.execute(
+        return [TransactionResult.model_validate(dict(row)).model_dump() for row in self.conn.execute(
             """SELECT id,date,name,amount,category,purpose FROM transactions
                WHERE account_id=? AND date>=? ORDER BY date DESC,id DESC LIMIT ?""",
             (request.account_id, since, request.limit),
@@ -158,7 +163,7 @@ class Bank:
                FROM payment_items p JOIN counterparties c ON c.id=p.counterparty_id
                WHERE p.payment_id=? ORDER BY p.id""", (request.payment_id,),
         )]
-        return payment
+        return PaymentResult.model_validate(payment).model_dump()
 
     def _verify_amount(self, payment):
         if payment["total"] > ROLE_LIMIT[self.role]:
@@ -173,7 +178,7 @@ class Bank:
                                 shortage=-after, balance=balance, reserve=payment["reserve"])
             raise BankError("RESERVE_UNDERRUN", f"Чтобы сохранить заданный остаток, не хватает {display(shortage)}.",
                             shortage=shortage, balance=balance, reserve=payment["reserve"])
-        return {"balance_before": balance, "balance_after": after}
+        return PaymentValidation(balance_before=balance, balance_after=after).model_dump()
 
     def validate_payment(self, request: PaymentRequest):
         payment = self.get_payment_status(request)

@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 import json
 import logging
@@ -6,7 +7,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Query, Request
+from fastapi import Depends, FastAPI, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -18,6 +19,7 @@ from .bank import Bank, digest
 from .config import Settings
 from .contracts import ActionRequest, BankError, ChatRequest, Identifier, LoginRequest, StopRequest, Write
 from .providers import create_provider
+from .recurring import RuleAction, RuleRequest, create_rule, prepare_due, rules, update_rule
 from .store import Store, json_data, now
 
 logger = logging.getLogger(__name__)
@@ -49,12 +51,35 @@ def create_app(settings: Settings | None = None, provider=None):
     store = Store(cfg.database, cfg.audit)
     llm = provider or create_provider(cfg)
 
+    def run_due_rules():
+        with store.connection(write=True) as conn:
+            prepared = prepare_due(conn, llm)
+        if prepared:
+            store.flush_audit()
+
+    async def rule_worker(stop_signal):
+        while not stop_signal.is_set():
+            try:
+                await asyncio.to_thread(run_due_rules)
+            except Exception:
+                logger.exception("Could not prepare scheduled drafts")
+            try:
+                await asyncio.wait_for(stop_signal.wait(), timeout=30)
+            except TimeoutError:
+                continue
+
     @asynccontextmanager
     async def lifespan(_app):
         store.initialize()
         with store.connection(write=True) as conn:
             conn.execute("INSERT OR IGNORE INTO settings VALUES ('session_secret',?)", (secrets.token_hex(32),))
-        yield
+        stop_signal = asyncio.Event()
+        worker = asyncio.create_task(rule_worker(stop_signal))
+        try:
+            yield
+        finally:
+            stop_signal.set()
+            await worker
 
     app = FastAPI(title="VADAROD Business Bank", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None)
 
@@ -72,6 +97,12 @@ def create_app(settings: Settings | None = None, provider=None):
     async def http_error(_request, error):
         return JSONResponse({"code": "HTTP_ERROR", "message": "Этот запрос недоступен.",
                              "details": {"status": error.status_code}}, status_code=error.status_code, headers=error.headers)
+
+    @app.exception_handler(Exception)
+    async def internal_error(_request, error):
+        logger.error("Unexpected API failure", exc_info=error)
+        return JSONResponse({"code": "INTERNAL_ERROR", "message": "Сервис временно недоступен. Повторите запрос.",
+                             "details": {}}, status_code=500)
 
     def session(credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security)]):
         if credentials is None or len(credentials.credentials) > 128:
@@ -167,6 +198,19 @@ def create_app(settings: Settings | None = None, provider=None):
                           (SELECT content FROM messages WHERE conversation_id=c.id AND speaker='user' ORDER BY id LIMIT 1) AS first
                    FROM conversations c WHERE c.role=? ORDER BY c.updated DESC LIMIT 30""", (role,),
             )]
+
+    @app.get("/rules")
+    def read_rules(role: Annotated[str, Depends(session)]):
+        with store.connection() as conn:
+            return rules(conn, role)
+
+    @app.post("/rules")
+    def write_rule(body: RuleRequest, role: Annotated[str, Depends(session)]):
+        return change(f"{role}:rules", body, lambda conn: create_rule(conn, llm, role, body))
+
+    @app.post("/rules/action")
+    def rule_action(body: RuleAction, role: Annotated[str, Depends(session)]):
+        return change(f"{role}:rule_action", body, lambda conn: update_rule(conn, llm, role, body))
 
     @app.get("/conversations/{conversation_id}")
     def conversation(conversation_id: Identifier, role: Annotated[str, Depends(session)]):

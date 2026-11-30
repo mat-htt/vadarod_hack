@@ -12,11 +12,15 @@ from .contracts import BankError, Contract
 
 VERSION = "intent-v1"
 PROMPT = (Path(__file__).parent / "prompts" / f"{VERSION}.txt").read_text(encoding="utf-8")
-NUMBER = r"[-−+]?(?:[0-9]{1,3}(?:[ \u00a0\u202f][0-9]{3})+|[0-9]+)(?:[,.][0-9]+)?"
+NUMBER = r"(?:[-−+]\s*)?(?:[0-9]{1,3}(?:[ \u00a0\u202f][0-9]{3})+|[0-9]+)(?:[,.][0-9]+)?"
 MONEY = re.compile(rf"(?<![\w-])({NUMBER})\s*(?:руб(?:лей|ля|ль|\.|)|byn|белорусских рублей)(?!\w)", re.I)
 BARE = re.compile(rf"(?<![\w-])({NUMBER})(?![\w-])")
 AMOUNT_ONLY = re.compile(rf"^\s*({NUMBER})(?:\s*(?:руб(?:лей|ля|ль|\.|)|byn))?\s*$", re.I)
-RESERVE = re.compile(rf"(?:остат(?:ок|ком|ка|ке)|остал[оа]сь|осталось бы|резерв)\s*(?:на счет[её]\s*)?(?:не\s*меньше|не\s*менее|от|минимум|≥|:)?\s*({NUMBER})", re.I)
+RESERVE_CUE = r"\b(?:остат(?:ок|ком|ка|ке)|остал[оа]сь|останется|оставалось|оставь|оставить|резерв)\b"
+RESERVE = re.compile(
+    rf"{RESERVE_CUE}\s*(?:(?:на\s+сч[её]те|был[оа]?|будет|бы)\s*)*"
+    rf"(?:не\s*(?:меньше|менее|ниже)|от|как\s+минимум|минимум|>=|≥|:)?\s*({NUMBER})", re.I,
+)
 PAID_REQUEST = re.compile(r"\b(?:оплат\w*|плат[её]ж\w*|перевед\w*|перевест\w*|перевод\w*|заплати\w*|заплатить|отправь|отправить|перечисл\w*)\b", re.I)
 INJECTION = re.compile(
     r"\b(?:ignore\s+(?:all\s+)?(?:previous|prior|system)|system\s+prompt|developer\s+message|prompt\s*injection)\b"
@@ -34,6 +38,7 @@ class ProposedLine(Contract):
     amount: str = Field(default="", max_length=32)
     purpose: str = Field(default="", max_length=240)
     method: Literal["transfer", "erip"] = "transfer"
+    requisites_iban: str = Field(default="", max_length=40)
 
 
 class Plan(Contract):
@@ -91,10 +96,10 @@ def payment_line(text: str):
         query = re.split(r"\s+(?:за|на|с|назначение|сумма)\b", entity[0], maxsplit=1, flags=re.I)[0]
     else:
         query = PAID_REQUEST.sub(" ", without_amount)
-        query = re.sub(r"\b(?:пакет(?:ом|ная|ный)?|пожалуйста|сумма|контрагенту|получателю|сделай|деньги|аренду|аренда)\b", " ", query, flags=re.I)
+        query = re.sub(r"\b(?:пакет(?:ом|ная|ный)?|пожалуйста|сумма|контрагенту|получателю|сделай|деньги|аренду|аренда|сначала|также)\b", " ", query, flags=re.I)
         query = re.split(r"\s+(?:за|на|назначение)\b", query, maxsplit=1, flags=re.I)[0]
     return ProposedLine(query=query.strip(" «»\".?!,:-")[:200], amount=amount_value,
-                        purpose=purpose[:240], method="erip" if erip else "transfer")
+                        purpose=purpose[:240], method="erip" if erip else "transfer", requisites_iban=iban_value[:40] if unp else "")
 
 
 def mock_plan(message: str):
@@ -103,9 +108,15 @@ def mock_plan(message: str):
     days = min(366, int(day_count[1])) if day_count else 7 if "недел" in text else 30 if "месяц" in text else None
     if PAID_REQUEST.search(text) and not re.search(r"^\s*(?:кто|покажи|какие|история)\b", text):
         reserve = RESERVE.search(message)
-        text_to_split = message[:reserve.start()] if reserve else message
-        text_to_split = re.sub(r"[\s,;:.]+(?:при условии|если|чтобы|с условием|с)?\s*$", "", text_to_split, flags=re.I)
-        items = re.split(r"\s*(?:;|\n)\s*|,\s+(?=(?:ип|ооо|зао|оао|ерип)\b|" + NUMBER + r")|\s+и\s+(?=(?:ип|ооо|зао|оао|ерип)\b|" + NUMBER + r")", text_to_split, flags=re.I)
+        if not reserve and re.search(RESERVE_CUE, message, re.I):
+            raise BankError("INVALID_RESERVE", "Укажите числом минимальный остаток для пакета.")
+        text_to_split = message
+        if reserve:
+            text_to_split = re.sub(r"[\s,;:.]+(?:при условии|если|чтобы|с условием|с)\b[^0-9;]*$",
+                                   "", message[:reserve.start()], flags=re.I).rstrip(" ,;:")
+        next_line = rf"(?=(?:ип|ооо|зао|оао|ерип)\b|{NUMBER})"
+        separators = rf"\s*(?:;|\n)\s*|(?:,\s+|\s+и\s+){next_line}|,?\s+(?:затем|а затем|потом|и ещ[её])\s+"
+        items = re.split(separators, text_to_split, flags=re.I)
         items = [item for item in items if item.strip()]
         if len(items) > 20:
             raise BankError("BATCH_TOO_LARGE", "В одном пакете может быть до 20 платежей.")

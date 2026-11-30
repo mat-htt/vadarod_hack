@@ -11,7 +11,7 @@ from .contracts import (
     AccountRequest, BankError, ConfirmRequest, CounterpartyRequest, DraftRequest, PaymentRequest,
     SearchRequest, TransactionsRequest,
 )
-from .providers import AMOUNT_ONLY, INJECTION, PAID_REQUEST, clean_number
+from .providers import AMOUNT_ONLY, INJECTION, PAID_REQUEST, MockProvider, clean_number
 from .store import json_data, now
 
 CONFIRMATION = re.compile(r"(?:да|да,?\s+подтверждаю|подтверждаю|подтвердить|подтверждаю\s+плат[её]ж)[.!]?", re.I)
@@ -122,6 +122,10 @@ class Agent:
             reply = self._interpret(text)
         except BankError as error:
             reply = self.error_reply(error)
+        except ValidationError as error:
+            fields = [{"field": ".".join(map(str, item["loc"])), "type": item["type"]} for item in error.errors()]
+            reply = self.error_reply(BankError("INVALID_SCENARIO_DATA", "Проверьте длину и формат суммы или реквизитов.",
+                                               fields=fields))
         return self.reply(reply, text)
 
     def _interpret(self, text):
@@ -131,6 +135,10 @@ class Agent:
             return message("Запрос содержит команду об изменении правил. Опишите нужную банковскую операцию.",
                            status="error", error={"code": "UNSAFE_INSTRUCTION", "details": {}})
         if CONFIRMATION.fullmatch(text) or DECLINE.fullmatch(text):
+            if self.state == "gather" and DECLINE.fullmatch(text):
+                self.transition("done", "Пользователь прекратил подготовку черновика")
+                self.pending = {}
+                return message("Подготовка прекращена.", status="info")
             if self.state != "confirm":
                 return message("Нет черновика, ожидающего подтверждения.", status="info")
             payment_id = self.pending["payment_id"]
@@ -159,12 +167,13 @@ class Agent:
             return self._continue(text)
         self.transition("intent", "Распознать запрос пользователя")
         self.pending = {}
-        inference = self.provider.interpret(text)
+        paused = stopped(self.conn)
+        inference = (MockProvider() if paused else self.provider).interpret(text)
         self.audit.model, self.audit.usage = inference.model, inference.token_usage
         plan = inference.plan
         self.audit.step("intent", "submit_intent", {}, plan.model_dump(mode="json"), "Выбрать банковский сценарий")
         if plan.intent == "payment":
-            if stopped(self.conn):
+            if paused:
                 raise BankError("AI_STOPPED", "ИИ остановлен. Создание черновиков приостановлено.")
             self.transition("gather", "Собрать данные для платежа")
             reserve = str(decimal_value(plan.reserve, reserve=True)) if plan.reserve else "0"
@@ -242,6 +251,13 @@ class Agent:
             if not line.get("counterparty_id"):
                 args = SearchRequest(query=line["query"])
                 choices = self.tool("search_counterparty", args, self.bank.search_counterparty, "Найти получателя")
+                if line.get("requisites_iban"):
+                    by_iban = self.tool("search_counterparty", SearchRequest(query="IBAN " + line["requisites_iban"]),
+                                        self.bank.search_counterparty, "Сопоставить получателя по УНП и IBAN")
+                    matching = {item["id"] for item in by_iban}
+                    choices = [item for item in choices if item["id"] in matching]
+                    if not choices:
+                        raise BankError("REQUISITES_MISMATCH", "УНП и IBAN должны относиться к одному получателю.")
                 if len(choices) > 1:
                     state.update(waiting="choice", choices=choices)
                     return message(prefix + "Найдено несколько совпадений. Уточните получателя.", status="info", choices=choices)
@@ -253,6 +269,13 @@ class Agent:
                   "purpose": item["purpose"] or ("Платёж через ЕРИП" if item["method"] == "erip" else "Оплата"),
                   "method": item["method"]} for item in state["lines"]]
         args = DraftRequest(account_id=ACCOUNT, items=items, reserve=state["reserve"])
+        return self._prepare(args)
+
+    def prepare_recurring_payment(self, name, request):
+        self.transition("gather", "Сработало подтверждённое правило расписания")
+        return self.reply(self._prepare(request), f"Правило автоплатежа · {name}")
+
+    def _prepare(self, args):
         payment = self.tool("create_payment_draft", args, self.bank.create_payment_draft, "Сохранить черновик")
         self.transition("validate", "Проверить лимит, деньги и минимальный остаток")
         try:

@@ -9,7 +9,7 @@ const QUICK_ACTIONS = [
   { label: 'Проверить баланс', description: 'Остаток на расчётном счёте', icon: Wallet, prompt: 'Сколько на расчётном счёте?' },
   { label: 'Выписка за неделю', description: 'Поступления и списания', icon: List, prompt: 'Покажи выписку за неделю' },
   { label: 'Оплатить контрагенту', description: 'Найти получателя и создать черновик', icon: ReceiptText, prompt: 'Оплати аренду 1 200 рублей ИП Сидоров' },
-  { label: 'Оплатить пакет', description: 'Несколько платежей с условием остатка', icon: Layers3, prompt: 'Оплати ООО Вектор 850 рублей; ООО Орбита 450 рублей, чтобы осталось не меньше 10 000 рублей' },
+  { label: 'Оплатить пакет', description: 'Несколько платежей с условием остатка', icon: Layers3, prompt: 'Оплати ООО Вектор 850 рублей; ООО Орбита 450 рублей, чтобы осталось не меньше 9 000 рублей' },
 ];
 
 const OTHER_REQUESTS = [
@@ -115,6 +115,7 @@ export function Chat({ messages, busy, error, stopped, state, conversationId, se
   const [text, setText] = useState('');
   const [examples, setExamples] = useState(false);
   const end = useRef<HTMLDivElement>(null);
+  const activePayment = messages.findLastIndex((item) => item.actionable);
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }); }, [messages, busy, error]);
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -144,7 +145,7 @@ export function Chat({ messages, busy, error, stopped, state, conversationId, se
           ? <div className="message-user" key={index}><p>{item.text}</p></div>
           : <article className="message-assistant" key={index}>
             <div className="reply-icon"><Sparkles size={17} /></div>
-            <div className="reply-content"><ReplyContent reply={item} current={index === messages.length - 1}
+            <div className="reply-content"><ReplyContent reply={item} current={index === (state === 'confirm' ? activePayment : messages.length - 1)}
               state={state} busy={busy} stopped={stopped} act={act} conversationId={conversationId} /></div>
           </article>)}
         {busy && <p className="working" role="status"><span className="spinner" />Ассистент обрабатывает запрос</p>}

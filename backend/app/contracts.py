@@ -77,6 +77,59 @@ class CounterpartyRequest(Contract):
     iban: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 
 
+class AccountResult(Contract):
+    id: str
+    name: str
+    iban: str
+    balance: Annotated[int, Field(ge=0)]
+
+
+class CounterpartyResult(Contract):
+    id: str
+    name: str
+    unp: str
+    iban: str
+    category: str
+
+
+class TransactionResult(Contract):
+    id: str
+    date: str
+    name: str
+    amount: int
+    category: str
+    purpose: str
+
+
+class PaymentValidation(Contract):
+    balance_before: Annotated[int, Field(ge=0)]
+    balance_after: Annotated[int, Field(ge=0)]
+
+
+class PaymentLineResult(Contract):
+    name: str
+    unp: str
+    iban: str
+    category: str
+    counterparty_id: str
+    amount: Annotated[int, Field(gt=0)]
+    purpose: str
+    method: Literal["transfer", "erip"]
+
+
+class PaymentResult(Contract):
+    id: str
+    account_id: str
+    status: Literal["draft", "executed", "failed"]
+    reserve: Annotated[int, Field(ge=0)]
+    total: Annotated[int, Field(gt=0)]
+    created: str
+    reason: str | None
+    validation: PaymentValidation | None
+    total_after: Annotated[int, Field(ge=0)] | None
+    items: list[PaymentLineResult] = Field(min_length=1, max_length=20)
+
+
 class BankError(Exception):
     def __init__(self, code: str, message: str, *, status: int = 422, **details):
         super().__init__(message)

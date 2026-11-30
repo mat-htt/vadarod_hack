@@ -3,7 +3,7 @@ import re
 from .providers import VERSION
 from .store import json_data, now
 
-MASKED_FIELDS = {"query", "name", "purpose", "message", "confirmation_token", "token_hash", "aliases", "text"}
+MASKED_FIELDS = {"query", "name", "purpose", "message", "confirmation_token", "token_hash", "aliases", "text", "requisites_iban"}
 UNP = re.compile(r"(?<!\d)\d{9}(?!\d)")
 IBAN = re.compile(r"BY\s*[0-9]{2}(?:\s*[A-Z0-9]){24}", re.I)
 

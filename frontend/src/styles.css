@@ -65,7 +65,7 @@ button { appearance: none; }
 .nav-item[aria-current=page], .recent-item[aria-current=true] { color: var(--deep-rose); background: var(--rose); font-weight: 650; }
 .recent { min-height: 0; overflow: auto; }
 .recent p { color: var(--muted); font-size: .83rem; padding: 4px 8px; }
-.recent-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-item span { min-width: 0; overflow-wrap: anywhere; }
 .sidebar-bottom { margin-top: auto; display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: .75rem; padding: 6px 4px; }
 .main-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--canvas); }
 .panel-heading {
@@ -190,6 +190,12 @@ button { appearance: none; }
 .model-detail dt { font-size: .76rem; color: var(--muted); }
 .model-detail dd { margin: 0; font-size: .83rem; }
 .tax-options button[aria-pressed=true] { background: var(--rose); border-color: #e9afc5; color: var(--deep-rose); }
+.rule-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 8px; padding: 8px 0 12px; }
+.rule-form label { display: grid; gap: 3px; font-size: .86rem; font-weight: 650; }
+.rule-form input { width: 100%; padding: 8px; min-height: 39px; color: var(--dark); border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
+.rule-form .admin-buttons { margin: 0; }
+.recurring-list li { border-top: 1px solid var(--line); padding: 7px 0; }
+.recurring-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
 
 @media (max-width: 1140px) {
   .workspace { grid-template-columns: 190px minmax(0, 1fr) 232px; }

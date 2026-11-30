@@ -40,6 +40,13 @@ CREATE TABLE IF NOT EXISTS payment_items (
     purpose TEXT NOT NULL, method TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS recurring_rules (
+    id TEXT PRIMARY KEY, role TEXT NOT NULL REFERENCES users(role),
+    counterparty_id TEXT NOT NULL REFERENCES counterparties(id), amount INTEGER NOT NULL CHECK(amount > 0),
+    purpose TEXT NOT NULL, interval TEXT NOT NULL, state TEXT NOT NULL, next_date TEXT NOT NULL, anchor_day INTEGER NOT NULL,
+    last_conversation TEXT REFERENCES conversations(id)
+);
+CREATE INDEX IF NOT EXISTS rule_schedule ON recurring_rules(state, next_date);
 CREATE TABLE IF NOT EXISTS audit_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT, payload TEXT NOT NULL
 );

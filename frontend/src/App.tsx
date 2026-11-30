@@ -5,6 +5,7 @@ import {
 import { useEffect, useState } from 'react';
 import { Admin, Trace } from './Admin';
 import { Chat, Status } from './Chat';
+import { Rules, type Rule, type RuleDraft } from './Rules';
 import {
   ApiError, amount, bankAccount, idempotencyKey, request, type Action, type AdminPayment, type AuditRow,
   type ChatResult, type History, type Message, type Model, type Overview, type Recent, type Role, type Session, type TaxMode,
@@ -27,6 +28,7 @@ export function App() {
   const [recent, setRecent] = useState<Recent[]>([]);
   const [rows, setRows] = useState<AuditRow[]>([]);
   const [payments, setPayments] = useState<AdminPayment[]>([]);
+  const [rules, setRules] = useState<Rule[]>([]);
   const [page, setPage] = useState<Page>('chat');
   const [trace, setTrace] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -58,11 +60,12 @@ export function App() {
   }
 
   async function refresh(auth: Session) {
-    const [current, history] = await Promise.all([
-      request<Overview>('/overview', auth), request<Recent[]>('/conversations', auth),
+    const [current, history, activeRules] = await Promise.all([
+      request<Overview>('/overview', auth), request<Recent[]>('/conversations', auth), request<Rule[]>('/rules', auth),
     ]);
     setOverview(current);
     setRecent(history);
+    setRules(activeRules);
     if (auth.role === 'admin') {
       const [audit, last] = await Promise.all([
         request<AuditRow[]>('/admin/audit', auth), request<AdminPayment[]>('/admin/payments', auth),
@@ -191,6 +194,24 @@ export function App() {
     });
   }
 
+  function createRule(rule: RuleDraft) {
+    if (!session) return;
+    const body = { ...rule, idempotency_key: idempotencyKey() };
+    void run(async () => {
+      await request('/rules', session, body);
+      await recoverUpdatedOverview(session);
+    });
+  }
+
+  function updateRule(rule_id: string, action: 'activate' | 'pause') {
+    if (!session) return;
+    const body = { rule_id, action, idempotency_key: idempotencyKey() };
+    void run(async () => {
+      await request('/rules/action', session, body);
+      await recoverUpdatedOverview(session);
+    });
+  }
+
   function navigate(to: Page) {
     setPage(to);
     setError('');
@@ -277,6 +298,7 @@ export function App() {
                   aria-pressed={overview?.tax_mode === value} onClick={() => changeTax(value)}>{label}</button>)}
             </div>
           </section>
+          <Rules rules={rules} busy={busy} create={createRule} update={updateRule} open={(id) => void run(() => openChat(id))} />
         </section>}
       </main>
       {isAdmin && <Trace open={trace} rows={traceRow} model={model} loading={busy} close={() => setTrace(false)}
