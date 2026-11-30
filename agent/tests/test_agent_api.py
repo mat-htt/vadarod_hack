@@ -1,11 +1,13 @@
 """Сценарии целиком: агент + настоящий mock-банк в одном процессе, без сети."""
 
 import json
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
 
 from agent.app import create_app as create_agent
+from agent.guard.verify import amounts_in_text
 from agent.tools import TOOLS
 from bank.main import create_app as create_bank
 
@@ -238,3 +240,19 @@ def test_erip_needs_choice_when_ambiguous(env):
     assert {o["id"] for o in options} == {"er_03", "er_04"}
     card = of(chat(agent, options[0]["label"], choice_id="er_04"), "confirm_request")[0]
     assert card["total"] == "71.20"
+
+
+def test_spend_chart_by_category(env):
+    agent, _ = env
+    events = chat(agent, "Покажи расходы по категориям за ноябрь")
+    msg = of(events, "message")[0]
+    chart = msg["chart"]
+    assert chart["type"] == "bar" and chart["unit"] == "BYN"
+    values = [Decimal(i["value"]) for i in chart["items"]]
+    assert values == sorted(values, reverse=True)
+    assert {"label": "Реклама", "value": "7400.00"} in chart["items"]
+    total = amounts_in_text(msg["text"].split("ушло ")[1])[0]
+    assert sum(values) == total
+    assert next(s for s in of(events, "step") if s["kind"] == "check")["status"] == "done"
+    # с категорией — без графика
+    assert "chart" not in of(chat(agent, "Сколько я потратил на рекламу в ноябре?"), "message")[0]

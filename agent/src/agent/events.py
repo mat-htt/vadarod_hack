@@ -32,8 +32,8 @@ class Events:
         return self.make("step", step_id=step_id, kind=kind, title=title, summary=summary, status=status,
                          detail=detail, ms=ms, checks=checks, confidence=confidence)
 
-    def message(self, text: str, sources: list[dict] | None = None) -> dict:
-        return self.make("message", text=text, sources=sources or [])
+    def message(self, text: str, sources: list[dict] | None = None, chart: dict | None = None) -> dict:
+        return self.make("message", text=text, sources=sources or [], chart=chart)
 
     def clarify(self, question: str, options: list[dict]) -> dict:
         return self.make("clarify", question=question, options=options)

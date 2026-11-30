@@ -242,17 +242,26 @@ def spend_by_category(ctx: ToolContext, category: str | None, date_from: str | N
     rows = ctx.bank.transactions(direction="out", category=category, date_from=date_from, date_to=date_to)
     total = money(sum((money(r["amount"]) for r in rows), Decimal("0")))
     by_cp: dict[str, Decimal] = {}
+    by_cat: dict[str, Decimal] = {}
     for r in rows:
         name = r["counterparty"] or r["category"]
         by_cp[name] = by_cp.get(name, Decimal("0")) + money(r["amount"])
-    ctx.remember(total, *by_cp.values())
+        by_cat[r["category"]] = by_cat.get(r["category"], Decimal("0")) + money(r["amount"])
+    ctx.remember(total, *by_cp.values(), *by_cat.values())
     detail, ms = ctx.calls_since(n)
     formula = " + ".join(r["amount"] for r in rows[:12]) + (" + …" if len(rows) > 12 else "")
     detail += f"\n\nсумма = {formula} = {to_str(total)}" if rows else ""
     data = {"total": to_str(total), "count": len(rows),
-            "by_counterparty": {k: to_str(v) for k, v in by_cp.items()}}
+            "by_counterparty": {k: to_str(v) for k, v in by_cp.items()},
+            "by_category": {k: to_str(v) for k, v in sorted(by_cat.items(), key=lambda kv: kv[1], reverse=True)}}
     return ToolResult(data, f"{len(rows)} операций на {fmt_byn(total, currency=False)}", kind="api",
                       detail=detail, ms=ms)
+
+
+def bar_chart(title: str, values: dict[str, str]) -> dict | None:
+    """Данные для графика в событии message: столбцы по убыванию. Рисует фронт, считает код."""
+    items = [{"label": k, "value": v} for k, v in sorted(values.items(), key=lambda kv: money(kv[1]), reverse=True)]
+    return {"type": "bar", "title": title, "unit": "BYN", "items": items} if len(items) > 1 else None
 
 
 def incoming_summary(ctx: ToolContext, date_from: str, date_to: str) -> ToolResult:

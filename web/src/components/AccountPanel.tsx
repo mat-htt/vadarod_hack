@@ -27,7 +27,7 @@ export function AccountPanel({ account, error, loading, onRetry, suggestions, on
   return (
     <aside
       aria-label="Счёт и подсказки"
-      className={`${card} p-5 min-[860px]:max-[1179px]:col-span-2 min-[860px]:max-[1179px]:grid min-[860px]:max-[1179px]:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] min-[860px]:max-[1179px]:gap-6`}
+      className={`${card} order-2 p-5 min-[860px]:order-none min-[860px]:max-[1179px]:col-span-2 min-[860px]:max-[1179px]:grid min-[860px]:max-[1179px]:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] min-[860px]:max-[1179px]:gap-6`}
     >
       <div>
         <h2 className="text-sm font-medium text-muted">Текущий счёт</h2>

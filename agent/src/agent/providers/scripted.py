@@ -17,7 +17,7 @@ from agent.bank_client import BankClient
 from agent.events import AuditLog, Events
 from agent.providers.base import Runtime, Session
 from agent.providers.turn import Turn, confirm_card
-from agent.tools import ToolContext, ToolError
+from agent.tools import ToolContext, ToolError, bar_chart
 
 PAY_WORDS = ("заплати", "оплати", "оплатить", "заплатить", "переведи")
 ERIP_WORDS = ("интернет", "связь", "телефон", "мобильн", "коммунал", "жкх", "электро", "свет")
@@ -111,9 +111,15 @@ class ScriptedAgent:
         text = (f"За {label} {what} ушло {fmt_byn(res.data['total'])} "
                 f"({n} {nlp.plural(n, 'операция', 'операции', 'операций')}).")
         parts = sorted(res.data["by_counterparty"].items(), key=lambda kv: money(kv[1]), reverse=True)[:3]
+        chart = None
         if cat and parts:
             text += " Получатели: " + "; ".join(f"{k} — {fmt_byn(v)}" for k, v in parts) + "."
-        yield from t.say(text, [{"ref": "s2", "label": "выписка"}])
+        elif not cat:
+            top = list(res.data["by_category"].items())[:3]
+            if top:
+                text += " Больше всего: " + "; ".join(f"{k} — {fmt_byn(v)}" for k, v in top) + "."
+            chart = bar_chart(f"Расходы по категориям, {label}", res.data["by_category"])
+        yield from t.say(text, [{"ref": "s2", "label": "выписка"}], chart)
 
     def _batch(self, t: Turn, session: Session, msg: str) -> Iterator[dict]:
         reserve = nlp.min_balance(msg) or Decimal("0.00")

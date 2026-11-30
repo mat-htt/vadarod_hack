@@ -19,7 +19,7 @@ from agent.llm.client import ChatClient, LLMError
 from agent.llm.prompt import system_prompt
 from agent.providers.base import Runtime, Session
 from agent.providers.turn import Turn, confirm_card
-from agent.tools import ToolContext, ToolError, ToolResult
+from agent.tools import ToolContext, ToolError, ToolResult, bar_chart
 
 HISTORY_LIMIT = 6  # последних реплик диалога, которые помнит модель
 
@@ -81,6 +81,7 @@ class _State:
     draft: ToolResult | None = None
     rows: list[dict] = field(default_factory=list)
     asked: bool = False
+    chart: dict | None = None
 
 
 class LLMAgent:
@@ -117,7 +118,7 @@ class LLMAgent:
             yield t.ev.step(t.next_id(), "llm", "Модель решила", names, ms=self.client.last_ms)
             if not calls:
                 text = (reply.get("content") or "").strip() or "Готово."
-                yield from t.say(text)
+                yield from t.say(text, chart=state.chart)
                 if state.draft:
                     yield from confirm_card(self.runtime, t, session, state.draft, state.rows, state.skipped,
                                             state.reserve, state.warnings)
@@ -176,6 +177,8 @@ class LLMAgent:
     def _tool_spend_by_category(self, t: Turn, state: _State, category: str | None = None,
                                 date_from: str | None = None, date_to: str | None = None) -> Exec:
         res = yield from t.tool("spend_by_category", category=category, date_from=date_from, date_to=date_to)
+        if not category:
+            state.chart = bar_chart("Расходы по категориям", res.data["by_category"])
         return res.data
 
     def _tool_incoming_summary(self, t: Turn, state: _State, date_from: str, date_to: str) -> Exec:

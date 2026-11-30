@@ -81,8 +81,8 @@ class Turn:
                             f"все суммы в ответе ({len(amounts)}) взяты из данных банка и расчётов", ms=0,
                             checks=[{"ok": True, "text": "суммы сверены с ответами API и расчётами guard"}])
 
-    def say(self, text: str, sources: list[dict] | None = None) -> Iterator[dict]:
-        yield self.ev.message(text, sources)
+    def say(self, text: str, sources: list[dict] | None = None, chart: dict | None = None) -> Iterator[dict]:
+        yield self.ev.message(text, sources, chart)
         yield self.check_answer(text)
 
     def log(self, text: str, kind: str = "agent") -> dict:

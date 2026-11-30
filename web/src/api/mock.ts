@@ -37,6 +37,7 @@ export function pickFixture(message: string, choiceId?: string): string {
     if (/50\s?000/.test(m)) return 'error_funds'
     return 'pay'
   }
+  if (has('категор')) return 'spend_chart'
   if (has('потратил', 'ушло', 'расход')) return 'spend'
   if (has('поступлен', 'пришло', 'больше всех')) return 'incoming'
   if (has('баланс', 'на счете', 'сколько денег')) return 'balance'

@@ -1,3 +1,4 @@
+import { BarChart } from './BarChart'
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { ConfirmRequestEvent, MessageEvent, StepEvent } from '../api'
 import type { ChatItem } from '../state/reducer'
@@ -31,6 +32,7 @@ function AgentMessage({ event, steps, onSource }: { event: MessageEvent; steps: 
           {p}
         </p>
       ))}
+      {event.chart && <BarChart chart={event.chart} />}
       {event.sources.length > 0 && (
         <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-muted">
           <span>Источники:</span>
@@ -90,7 +92,7 @@ export const Chat = forwardRef<ChatHandle, Props>(function Chat(
   return (
     <section
       aria-label="Чат с агентом"
-      className={`${card} flex min-h-[560px] flex-col min-[860px]:h-[calc(100vh-112px)] min-[860px]:min-h-[620px]`}
+      className={`${card} order-1 flex min-h-[560px] flex-col min-[860px]:order-none min-[860px]:h-[calc(100vh-112px)] min-[860px]:min-h-[620px]`}
     >
       <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-4">
         <h2 className={sectionTitle}>Диалог</h2>

@@ -46,10 +46,19 @@ export interface Source {
   label: string
 }
 
+export interface BarChartData {
+  type: 'bar'
+  title: string
+  unit: string
+  /** по убыванию, значения строкой */
+  items: { label: string; value: Money }[]
+}
+
 export interface MessageEvent extends EventBase {
   type: 'message'
   text: string
   sources: Source[]
+  chart?: BarChartData
 }
 
 export interface ClarifyOption {

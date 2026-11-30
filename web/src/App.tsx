@@ -114,7 +114,7 @@ export default function App() {
           onSource={(ref) => setHighlight((h) => ({ ref, n: (h?.n ?? 0) + 1 }))}
         />
 
-        <div className="grid gap-4">
+        <div className="order-3 grid gap-4 min-[860px]:order-none">
           <TracePanel steps={state.steps} busy={state.busy} highlight={highlight} />
           <AuditLog entries={auditEntries} error={audit.error} />
         </div>
