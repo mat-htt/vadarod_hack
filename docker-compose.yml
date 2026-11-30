@@ -1,0 +1,36 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8471}:8000"
+    environment:
+      LLM_PROVIDER: "${LLM_PROVIDER:-auto}"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-4o}"
+      OPENAI_ROUTINE_MODEL: "${OPENAI_ROUTINE_MODEL:-gpt-4o-mini}"
+      OLLAMA_URL: "${OLLAMA_URL:-http://ollama:11434}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-qwen2.5:7b}"
+      DATABASE_URL: "${DATABASE_URL:-sqlite:////var/lib/vadarod/bank.sqlite3}"
+      AUDIT_LOG_PATH: "${AUDIT_LOG_PATH:-/var/log/vadarod/audit.jsonl}"
+    volumes:
+      - bank-data:/var/lib/vadarod
+      - bank-audit:/var/log/vadarod
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3471}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+  ollama:
+    image: ollama/ollama:0.6.8
+    profiles: [local-llm]
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11471}:11434"
+    volumes:
+      - local-models:/root/.ollama
+
+volumes:
+  bank-data:
+  bank-audit:
+  local-models:
