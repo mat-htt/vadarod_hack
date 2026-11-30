@@ -1,0 +1,50 @@
+# Всё приложение одной командой: docker compose up --build
+# Открыть: http://localhost:5173 · агент: http://localhost:8000 · банк: http://localhost:8001/docs
+# Данные банка живут внутри контейнера: docker compose down и up возвращают исходное демо.
+
+x-python: &python
+  build:
+    context: .
+    dockerfile: docker/python.Dockerfile
+  restart: unless-stopped
+
+services:
+  bank:
+    <<: *python
+    command: ["uvicorn", "bank.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]
+    environment:
+      BANK_DB: /data/bank.db
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  agent:
+    <<: *python
+    command: ["uvicorn", "agent.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      BANK_URL: http://bank:8001
+    ports:
+      - "8000:8000"
+    depends_on:
+      bank:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    ports:
+      - "5173:80"
+    depends_on:
+      agent:
+        condition: service_healthy
+    restart: unless-stopped
