@@ -27,6 +27,13 @@ services:
     command: ["uvicorn", "agent.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       BANK_URL: http://bank:8001
+      # Модель: задаётся в .env рядом с этим файлом. По умолчанию — сценарная заглушка.
+      LLM_PROVIDER: ${LLM_PROVIDER:-scripted}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # чтобы агент в контейнере достал LM Studio на этом компьютере
     ports:
       - "8000:8000"
     depends_on:

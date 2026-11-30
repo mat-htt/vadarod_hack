@@ -15,6 +15,7 @@ from agent.bank_client import BankClient
 class Session:
     id: str
     pending: dict | None = None  # незаконченное намерение: ждём уточнение или сумму
+    history: list[dict] = field(default_factory=list)  # реплики для модели: {"role", "content"}
 
 
 @dataclass

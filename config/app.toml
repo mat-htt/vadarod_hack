@@ -23,3 +23,12 @@ next_due = "2027-01-22"
 [bank]
 # Сколько живёт одноразовый токен подтверждения платежа.
 token_ttl_seconds = 600
+
+[llm]
+# Кто ведёт диалог: "scripted" — сценарная заглушка, "openai" — модель через OpenAI-совместимый API
+# (OpenAI, OpenRouter, LM Studio на localhost:1234/v1). Ключ — переменная LLM_API_KEY в .env, не здесь.
+# Всё можно переопределить переменными LLM_PROVIDER, LLM_BASE_URL, LLM_MODEL.
+provider = "scripted"
+base_url = "https://openrouter.ai/api/v1"
+model = ""
+max_steps = 8
