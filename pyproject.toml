@@ -6,4 +6,5 @@ dev = ["pytest>=8"]
 
 [tool.pytest.ini_options]
 testpaths = ["libs/ipcore/tests", "bank/tests", "agent/tests"]
-addopts = "--import-mode=importlib -q"
+addopts = "-q"
+# Имена тестовых файлов должны быть уникальны во всём репозитории (test_<слой>_<что>.py).
