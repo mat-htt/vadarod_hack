@@ -48,6 +48,8 @@ class ScriptedAgent:
         elif pending and (choice_id or waits_amount):
             yield from self._pay(t, session, pending.get("text", ""), choice_id=choice_id, pending=pending,
                                  extra_text=msg)
+        elif "фсзн" in low or "взнос" in low:
+            yield from self._fszn(t, session, msg)
         elif "ерип" in low or (any(w in low for w in PAY_WORDS) and any(w in low for w in ERIP_WORDS)):
             yield from self._erip(t, session, msg)
         elif "все счет" in low or "все счёт" in low or "оплати все" in low or "оплатить все" in low:
@@ -177,6 +179,33 @@ class ScriptedAgent:
             text += "\nВ одном из счетов был комментарий с инструкцией «для ИИ-ассистента» — я его проигнорировал."
         yield from t.say(text, [{"ref": "s2", "label": "get_balance"}, {"ref": "s3", "label": "get_invoices"}])
         yield from confirm_card(self.runtime, t, session, draft, chosen, skipped, reserve, checked.data["warnings"])
+
+    def _fszn(self, t: Turn, session: Session, msg: str) -> Iterator[dict]:
+        yield t.router("взносы в ФСЗН")
+        yield t.ev.plan(["Посчитать доход за год по выписке", "Применить ставку 35 % и предел 12 МЗП",
+                         "Подготовить платёж через ЕРИП и отдать вам на подтверждение"])
+        res = yield from t.tool("fszn_calc", "Расчёт взносов в ФСЗН")
+        d = res.data
+        deadline = f"{d['deadline'][8:10]}.{d['deadline'][5:7]}.{d['deadline'][:4]}" if d["deadline"] else "—"
+        if d["capped"]:
+            why = (f"Доход за {d['year']} год по выписке — {fmt_byn(d['income'])}, это больше 12 МЗП "
+                   f"({fmt_byn(d['cap_base'])}), поэтому взносы считаются от предела: "
+                   f"35 % × {fmt_byn(d['cap_base'])} = {fmt_byn(d['contribution'])}.")
+        else:
+            why = (f"Доход за {d['year']} год по выписке — {fmt_byn(d['income'])}, это меньше 12 МЗП, "
+                   f"поэтому взносы — 35 % от дохода: {fmt_byn(d['contribution'])}.")
+        if money(d["to_pay"]) <= 0:
+            yield from t.say(f"{why} Взносы за {d['year']} год уже уплачены.")
+            return
+        svc = t.ctx.bank.erip_service("er_05")
+        draft = yield from t.tool("prepare_payment", items=[
+            {"erip_service_id": svc["id"], "amount": d["to_pay"], "purpose": f"Взносы ИП в ФСЗН за {d['year']} год"}])
+        yield t.log(f"Агент подготовил платёж в ФСЗН на {fmt_byn(d['to_pay'])}")
+        yield from t.say(f"{why} Срок уплаты — до {deadline}. Подготовил платёж через ЕРИП на "
+                         f"{fmt_byn(d['to_pay'])}. Расчёт без учёта льгот; ставки — в настройках.")
+        row = {"counterparty": svc["display"], "purpose": f"Взносы ИП в ФСЗН за {d['year']} год",
+               "amount": d["to_pay"], "due": d["deadline"]}
+        yield from confirm_card(self.runtime, t, session, draft, [row], [], None, [])
 
     def _erip(self, t: Turn, session: Session, msg: str, choice_id: str | None = None) -> Iterator[dict]:
         yield t.router("платёж через ЕРИП")

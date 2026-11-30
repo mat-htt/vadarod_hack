@@ -16,6 +16,7 @@ from ipcore.money import fmt_byn, money, to_str
 
 from agent.bank_client import BankAPIError, BankClient
 from agent.calc.anomaly import detect_anomaly
+from agent.calc.fszn import calc_fszn
 from agent.calc.invoices import Invoice, plan_batch
 from agent.guard.checks import Check, check_counterparty, check_funds
 from agent.guard.injection import quarantine, scan_untrusted
@@ -258,6 +259,30 @@ def spend_by_category(ctx: ToolContext, category: str | None, date_from: str | N
                       detail=detail, ms=ms)
 
 
+def fszn_calc(ctx: ToolContext, year: int | None = None) -> ToolResult:
+    """Взносы ИП в ФСЗН за год: доход по выписке, предел 12 МЗП, 35 %, срок. Считает код."""
+    s = ctx.settings
+    year = year or s.fszn_year
+    n = len(ctx.bank.calls)
+    rows = ctx.bank.transactions(direction="in", date_from=f"{year}-01-01", date_to=f"{year}-12-31")
+    income = money(sum((money(r["amount"]) for r in rows), Decimal("0")))
+    paid_rows = ctx.bank.transactions(direction="out", category="Взносы ФСЗН",
+                                      date_from=f"{year}-01-01", date_to=f"{year + 1}-03-31")
+    paid = money(sum((money(r["amount"]) for r in paid_rows), Decimal("0")))
+    calc = calc_fszn(income, s.fszn_mzp, s.fszn_rate, s.fszn_months)
+    to_pay = money(max(calc.contribution - paid, Decimal("0")))
+    ctx.remember(income, calc.cap_base, calc.base, calc.contribution, paid, to_pay, s.fszn_mzp)
+    detail, ms = ctx.calls_since(n)
+    formula = calc.formula + [f"уже уплачено = {to_str(paid)}", f"к уплате = {to_str(to_pay)}"]
+    data = {"year": year, "income": to_str(income), "mzp": to_str(s.fszn_mzp), "cap_base": to_str(calc.cap_base),
+            "base": to_str(calc.base), "rate": str(s.fszn_rate), "contribution": to_str(calc.contribution),
+            "capped": calc.capped, "paid": to_str(paid), "to_pay": to_str(to_pay),
+            "deadline": s.fszn_deadline.isoformat() if s.fszn_deadline else None}
+    return ToolResult(data, f"взносы за {year}: {fmt_byn(calc.contribution, currency=False)}, к уплате "
+                            f"{fmt_byn(to_pay, currency=False)}", kind="guard",
+                      detail="\n".join(formula) + "\n\n" + detail, ms=ms)
+
+
 def bar_chart(title: str, values: dict[str, str]) -> dict | None:
     """Данные для графика в событии message: столбцы по убыванию. Рисует фронт, считает код."""
     items = [{"label": k, "value": v} for k, v in sorted(values.items(), key=lambda kv: money(kv[1]), reverse=True)]
@@ -294,6 +319,7 @@ TOOLS: dict[str, Callable[..., ToolResult]] = {
     "prepare_payment": prepare_payment,
     "spend_by_category": spend_by_category,
     "incoming_summary": incoming_summary,
+    "fszn_calc": fszn_calc,
 }
 
 __all__ = ["TOOLS", "ToolContext", "ToolError", "ToolResult", "BankAPIError"]

@@ -121,10 +121,15 @@ ERIP = [
     ("er_04", "3310152", "Электроэнергия офиса", UTILITIES, "ЛС 552019", "71.20", "электроэнергия свет электричество",
      ["64.30", "66.10", "69.85"]),
 ]
+# Взносы в ФСЗН платят через ЕРИП по УНП. Сумму считает агент, банк её не выставляет.
+FSZN_SERVICE = ("er_05", "1010101", "ФСЗН: взносы ИП за себя", "Взносы ФСЗН", "УНП 191234563", "0.00",
+                "фсзн взносы соцзащита пенсионные")
 
 
 def _erip_services() -> list[EripService]:
-    return [EripService(i, code, name, cat, acc, D(to_pay), kw) for i, code, name, cat, acc, to_pay, kw, _ in ERIP]
+    services = [EripService(i, code, name, cat, acc, D(to_pay), kw) for i, code, name, cat, acc, to_pay, kw, _ in ERIP]
+    i, code, name, cat, acc, to_pay, kw = FSZN_SERVICE
+    return services + [EripService(i, code, name, cat, acc, D(to_pay), kw)]
 
 
 def _unp(first8: str) -> str:

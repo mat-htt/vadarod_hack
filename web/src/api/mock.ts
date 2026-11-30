@@ -30,6 +30,7 @@ export function pickFixture(message: string, choiceId?: string): string {
   const has = (...words: string[]) => words.some((w) => m.includes(w))
   if (choiceId) return 'ivanov_pick'
   if (has('оплати все', 'все счета')) return 'batch'
+  if (has('фсзн', 'взнос')) return 'fszn'
   if (has('ерип') || (has('оплати', 'заплати') && has('интернет', 'связь', 'коммунал', 'электро'))) return 'erip'
   if (has('заплати', 'переведи', 'оплати')) {
     if (has('иванов')) return 'ivanov'

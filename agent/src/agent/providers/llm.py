@@ -41,6 +41,9 @@ MODEL_TOOLS = [
     _fn("find_erip_service", "Найти услугу ЕРИП, которую оплачивает ИП (интернет, связь, коммунальные, "
         "электроэнергия): код услуги, лицевой счёт и сумма к оплате.",
         {"query": {"type": "string", "description": "что оплатить, например «интернет»"}}, ["query"]),
+    _fn("fszn_calc", "Посчитать взносы ИП в ФСЗН за год (35 % дохода, не больше 35 % от 12 МЗП) и срок уплаты. "
+        "Платить через ЕРИП: найти услугу «ФСЗН» через find_erip_service.",
+        {"year": {"type": "integer"}}),
     _fn("get_transactions", "Операции по счёту с фильтрами.",
         {"date_from": _DATE, "date_to": _DATE, "direction": {"type": "string", "enum": ["in", "out"]},
          "category": {"type": "string"}, "counterparty_id": {"type": "string"}}),
@@ -167,6 +170,10 @@ class LLMAgent:
     def _tool_find_erip_service(self, t: Turn, state: _State, query: str) -> Exec:
         res = yield from t.tool("find_erip", query=query)
         return [{k: s[k] for k in ("id", "code", "name", "account", "to_pay")} for s in res.data]
+
+    def _tool_fszn_calc(self, t: Turn, state: _State, year: int | None = None) -> Exec:
+        res = yield from t.tool("fszn_calc", "Расчёт взносов в ФСЗН", year=year)
+        return res.data
 
     def _tool_get_transactions(self, t: Turn, state: _State, **filters) -> Exec:
         res = yield from t.tool("get_transactions", **filters)

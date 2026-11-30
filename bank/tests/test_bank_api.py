@@ -208,7 +208,7 @@ def test_erip_search_and_pay(client):
     found = client.get("/erip/services", params={"q": "интернет"}).json()
     assert [s["id"] for s in found] == ["er_01"]
     assert found[0]["to_pay"] == "89.90"
-    assert len(client.get("/erip/services").json()) == 4
+    assert len(client.get("/erip/services").json()) == 5
     assert [s["id"] for s in client.get("/erip/services", params={"q": "коммуналку"}).json()] == ["er_03"]
 
     draft = prepare(client, [{"erip_service_id": "er_01", "amount": "89.90", "purpose": "Интернет, декабрь"}]).json()

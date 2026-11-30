@@ -24,6 +24,11 @@ class Settings:
     llm_base_url: str = ""
     llm_model: str = ""
     llm_max_steps: int = 8
+    fszn_rate: Decimal = Decimal("0.35")
+    fszn_mzp: Decimal = Decimal("858.00")
+    fszn_year: int = 2026
+    fszn_deadline: date | None = None
+    fszn_months: int = 12
 
 
 def _find_config() -> Path:
@@ -42,6 +47,7 @@ def load_settings() -> Settings:
     with _find_config().open("rb") as f:
         raw = tomllib.load(f)
     llm = raw.get("llm", {})
+    fszn = raw.get("fszn", {})
     return Settings(
         today=date.fromisoformat(raw["demo"]["today"]),
         seed=int(raw["demo"]["seed"]),
@@ -54,4 +60,9 @@ def load_settings() -> Settings:
         llm_base_url=os.environ.get("LLM_BASE_URL") or llm.get("base_url", ""),
         llm_model=os.environ.get("LLM_MODEL") or llm.get("model", ""),
         llm_max_steps=int(llm.get("max_steps", 8)),
+        fszn_rate=Decimal(fszn.get("rate", "0.35")),
+        fszn_mzp=money(fszn.get("mzp", "858.00")),
+        fszn_year=int(fszn.get("year", 2026)),
+        fszn_deadline=date.fromisoformat(fszn["deadline"]) if fszn.get("deadline") else None,
+        fszn_months=int(fszn.get("months", 12)),
     )
