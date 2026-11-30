@@ -20,7 +20,7 @@ export function BrandMark() {
 
 export function Brand({ navigate }: { navigate: () => void }) {
   return <button type="button" className="brand" onClick={navigate} aria-label="Vadarod, к ассистенту">
-    <BrandMark /><span>vadarod<span className="brand-dot">.</span></span>
+    <BrandMark /><span>VADAROD<span className="brand-dot">.</span></span>
   </button>;
 }
 
@@ -117,7 +117,7 @@ export function useCompactLayout() {
 }
 
 export function MobileSheet({ open, label, close, children, edge = 'bottom' }: {
-  open: boolean; label: string; close: () => void; children: ReactNode; edge?: 'bottom' | 'left';
+  open: boolean; label: string; close: () => void; children: ReactNode; edge?: 'bottom' | 'left' | 'right';
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const previous = useRef<HTMLElement | null>(null);

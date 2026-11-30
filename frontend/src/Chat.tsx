@@ -115,8 +115,8 @@ export function Chat({ messages, busy, error, stopped, state, conversationId, se
     <div className="chat-scroll" ref={scroll}>
       {!messages.length && <div className="welcome">
         <div className="assistant-mark"><BrandMark /></div>
-        <h2>Чем помочь вашему бизнесу?</h2>
-        <p>Запросите выписку или подготовьте платёж, написав ассистенту обычными словами.</p>
+        <h2>AI-агент для <span>бизнес-банка</span></h2>
+        <p>Проверьте баланс, запросите выписку или подготовьте платёж прямо в чате.</p>
         <div className="quick-grid">
           {quickActions.map(({ label, description, icon: Icon, prompt }) => <button type="button" key={label}
             className="quick-card" disabled={busy} onClick={() => send(prompt)}>

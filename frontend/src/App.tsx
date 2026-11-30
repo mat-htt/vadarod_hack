@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Admin } from './Admin';
 import { Chat } from './Chat';
 import { DetailsPanel, TracePanel } from './DetailsPanel';
+import { FiberBackdrop } from './FiberBackdrop';
 import { Rules, type Rule, type RuleDraft } from './Rules';
+import type { TaskActivity } from './TaskProgress';
 import { CustomSelect, MobileSheet, Status, useCompactLayout } from './Ui';
-import { Sidebar, Topbar, type WorkspacePage } from './Workspace';
+import { NavigationDock, Sidebar, Topbar, type WorkspacePage } from './Workspace';
 import {
   ApiError, idempotencyKey, money, request, type Action, type AdminPayment, type AuditRow,
   type ChatResult, type History, type Message, type Model, type Overview, type Recent, type Role, type Session, type TaxMode,
@@ -34,6 +36,7 @@ export function App() {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [busy, setBusy] = useState(true);
+  const [activity, setActivity] = useState<TaskActivity>();
   const [error, setError] = useState('');
   const [retry, setRetry] = useState<(() => Promise<void>) | null>(null);
   const isAdmin = session?.role === 'admin';
@@ -156,8 +159,11 @@ export function App() {
     if (!session || busy) return;
     const body = { message: text, conversation_id: chatId, idempotency_key: idempotencyKey() };
     void run(async () => {
-      const result = await request<ChatResult>('/chat', session, body);
-      applyReply(session, result, text);
+      setActivity('request');
+      try {
+        const result = await request<ChatResult>('/chat', session, body);
+        applyReply(session, result, text);
+      } finally { setActivity(undefined); }
       await recoverUpdatedOverview(session);
     });
   }
@@ -166,8 +172,11 @@ export function App() {
     if (!session || !chatId || busy) return;
     const body = { action, target, conversation_id: chatId, idempotency_key: idempotencyKey() };
     void run(async () => {
-      const result = await request<ChatResult>('/chat/action', session, body);
-      applyReply(session, result);
+      setActivity('action');
+      try {
+        const result = await request<ChatResult>('/chat/action', session, body);
+        applyReply(session, result);
+      } finally { setActivity(undefined); }
       await recoverUpdatedOverview(session);
     });
   }
@@ -236,27 +245,32 @@ export function App() {
   }
 
   const traceRows = !chatId ? rows : traceByChat?.id === chatId ? traceByChat.rows : rows.filter((row) => row.conversation_id === chatId);
-  const lastPayment = page === 'chat' ? messages.findLast((item) => item.payment)?.payment : undefined;
+  const lastReply = page === 'chat' ? messages.findLast((item) => item.speaker === 'assistant') : undefined;
+  const lastPayment = activity === 'request' ? undefined
+    : lastReply?.payment ?? (page === 'chat' && state === 'confirm' ? messages.findLast((item) => item.actionable)?.payment : undefined);
   const pendingPayment = state === 'confirm' && lastPayment?.status === 'draft';
   const title = page === 'chat' ? 'AI-ассистент' : page === 'settings' ? 'Настройки' : 'Администрирование';
   const sidebar = <Sidebar page={page} isAdmin={isAdmin} busy={busy} disabled={!session} recent={recent} chatId={chatId}
-    newChat={newChat} navigate={navigate} openChat={(id) => void run(() => openChat(id))} />;
+    newChat={newChat} navigate={navigate} openChat={(id) => void run(() => openChat(id))} historyOnly={!compact} />;
   const details = isAdmin
     ? <TracePanel rows={traceRows} model={model} busy={busy} refresh={() => session && void run(() => refresh(session))} />
     : <DetailsPanel account={account} transactions={overview?.recent_transactions || []} payment={lastPayment}
-      pending={pendingPayment} busy={busy} showStatement={() => { setDetailsOpen(false); send('Покажи выписку за неделю'); }} />;
+      pending={pendingPayment} busy={busy} state={page === 'chat' ? state : 'intent'} activity={activity}
+      reply={activity === 'request' ? undefined : lastReply}
+      showStatement={() => { setDetailsOpen(false); send('Покажи выписку за неделю'); }} />;
 
   return <div className="app-shell" ref={shell}>
+    <FiberBackdrop />
     <Topbar compact={compact} role={session?.role || 'business_user'} busy={busy} menuOpen={menu} detailsOpen={detailsOpen}
       openMenu={() => setMenu(true)} openDetails={() => setDetailsOpen(true)} home={() => navigate('chat')}
       changeRole={(role) => { const key = idempotencyKey(); void run(() => switchRole(role, key)); }} />
     <div className="workspace">
-      {compact ? <MobileSheet open={menu} label="Рабочее пространство" edge="left" close={() => setMenu(false)}>{sidebar}</MobileSheet> : sidebar}
+      <MobileSheet open={menu} label={compact ? 'Рабочее пространство' : 'История диалогов'}
+        edge="right" close={() => setMenu(false)}>{sidebar}</MobileSheet>
       <main className="main-panel">
         <header className="panel-heading">
           <div><span className="panel-icon">{page === 'chat' ? <Sparkles size={18} /> : page === 'admin' ? <Shield size={18} /> : <SettingsIcon size={18} />}</span>
-            <div>{page === 'chat' ? <h1>{title}</h1> : <strong>{title}</strong>}
-              {page === 'chat' && !compact && <p>Операции по счёту в чате</p>}</div></div>
+            <div>{page === 'chat' ? <h1>{title}</h1> : <strong>{title}</strong>}</div></div>
           {overview?.stopped && <Status tone="info">ИИ остановлен</Status>}
           {compact && !isAdmin && account && <button type="button" className="mobile-balance"
             aria-label="Открыть остаток по счёту" onClick={() => setDetailsOpen(true)}>{money(account.balance)}</button>}
@@ -283,6 +297,8 @@ export function App() {
         close={() => setDetailsOpen(false)}>{details}</MobileSheet>
         : <aside className={'rail ' + (isAdmin ? 'trace-desktop' : 'account-rail')}
           aria-label={isAdmin ? 'Трассировка' : 'Сведения о счёте'}>{details}</aside>}
+      {!compact && <NavigationDock page={page} isAdmin={isAdmin} disabled={busy || !session} historyOpen={menu}
+        openHistory={() => setMenu(true)} newChat={newChat} navigate={navigate} />}
     </div>
   </div>;
 }

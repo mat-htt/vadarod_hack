@@ -4,7 +4,7 @@ import { Status } from './Ui';
 
 type StepState = 'done' | 'pending' | 'blocked' | 'error';
 
-interface PaymentStep {
+export interface OperationStep {
   title: string;
   detail: string;
   state: StepState;
@@ -17,12 +17,12 @@ const stepStatus = {
   error: ['Ошибка', AlertCircle],
 } as const;
 
-export function paymentSteps(payment: Payment, pending: boolean): PaymentStep[] {
+export function paymentSteps(payment: Payment, pending: boolean): OperationStep[] {
   const submitted = payment.status !== 'draft';
   const carriedOut = payment.status === 'executed';
   const refused = payment.reason === 'USER_DECLINED';
   const ready = payment.validation != null;
-  let approval: PaymentStep;
+  let approval: OperationStep;
   if (submitted) {
     approval = { title: 'Подтверждение', detail: 'Получено согласие пользователя.', state: 'done' };
   } else if (pending) {
@@ -51,7 +51,7 @@ export function PaymentStatus({ payment, pending }: { payment: Payment; pending:
   return <Status tone="waiting">{pending ? 'Черновик' : 'В истории'}</Status>;
 }
 
-export function PaymentSteps({ steps, compact = false }: { steps: PaymentStep[]; compact?: boolean }) {
+export function PaymentSteps({ steps, compact = false }: { steps: OperationStep[]; compact?: boolean }) {
   return <ol className={'payment-steps' + (compact ? ' steps-compact' : '')} aria-label="Шаги операции">
     {steps.map((step) => {
       const [label, Icon] = stepStatus[step.state];

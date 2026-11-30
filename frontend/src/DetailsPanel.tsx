@@ -1,21 +1,23 @@
-import { Activity, BadgeInfo, CreditCard, FileText, Info, RotateCcw, Wallet } from 'lucide-react';
-import { PaymentStatus, PaymentSteps, paymentSteps } from './ActionCard';
+import { Activity, BadgeInfo, CreditCard, FileText, RotateCcw } from 'lucide-react';
+import { PaymentStatus } from './ActionCard';
 import { TraceRows } from './Admin';
+import { TaskProgress, type TaskActivity } from './TaskProgress';
 import { TransactionList } from './TransactionList';
-import { amount, bankAccount, money, type Account, type AuditRow, type Model, type Payment, type Transaction } from './api';
+import { amount, bankAccount, money, type Account, type AuditRow, type Model, type Payment, type Reply, type Transaction } from './api';
 
-export function DetailsPanel({ account, transactions, payment, pending, busy, showStatement }: {
+export function DetailsPanel({ account, transactions, payment, pending, busy, reply, state, activity, showStatement }: {
   account?: Account; transactions: Transaction[]; payment?: Payment; pending: boolean; busy: boolean; showStatement: () => void;
+  reply?: Reply; state: string; activity?: TaskActivity;
 }) {
   return <div className="details-content">
-    <div className="rail-heading"><div><Wallet size={19} /><h2>Бизнес-счёт</h2></div></div>
+    <TaskProgress reply={reply} payment={payment} pending={pending} state={state} activity={activity} />
     <section className="account-card" aria-label="Доступный остаток">
-      <div className="account-card-heading"><span className="account-icon"><CreditCard size={18} /></span><span>Расчётный счёт</span></div>
-      <p>Доступный остаток</p>
+      <div className="account-card-heading"><span className="account-icon"><CreditCard size={18} /></span><h3>Бизнес-счёт</h3></div>
+      <p>Доступный остаток · Расчётный счёт</p>
       <div className="balance">{account ? amount(account.balance) : '—'} <small>BYN</small></div>
       {account && <div className="account-number" title={bankAccount(account.iban)}>•••• {account.iban.slice(-4)}</div>}
     </section>
-    {payment && <>
+    {payment &&
       <section className="detail-card">
         <h3><FileText size={17} />Детали операции</h3>
         <dl className="detail-table">
@@ -26,12 +28,7 @@ export function DetailsPanel({ account, transactions, payment, pending, busy, sh
           {payment.reserve > 0 && <div><dt>Порог остатка</dt><dd>{money(payment.reserve)}</dd></div>}
           <div><dt>Статус</dt><dd><PaymentStatus payment={payment} pending={pending} /></dd></div>
         </dl>
-      </section>
-      <section className="detail-card">
-        <h3><Info size={17} />Объяснение</h3>
-        <PaymentSteps steps={paymentSteps(payment, pending)} compact />
-      </section>
-    </>}
+      </section>}
     <section className="detail-card recent-operations">
       <h3><Activity size={17} />Последние операции</h3>
       {transactions.length > 0 ? <TransactionList items={transactions} compact label="Недавние операции по счёту" />

@@ -9,6 +9,7 @@ export default defineConfig({
     channel: process.env.E2E_BROWSER || undefined,
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure',
+    reducedMotion: 'reduce',
     viewport: { width: 1440, height: 900 },
   },
 });

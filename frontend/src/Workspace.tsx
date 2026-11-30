@@ -1,4 +1,4 @@
-import { Activity, FlaskConical, Menu, MessageSquare, Plus, Settings, Shield, UserRound, Wallet } from 'lucide-react';
+import { Activity, FlaskConical, History, Menu, MessageSquare, Plus, Settings, Shield, UserRound, Workflow } from 'lucide-react';
 import { Brand, CustomSelect } from './Ui';
 import type { Recent, Role } from './api';
 
@@ -16,19 +16,19 @@ export function Topbar({ compact, role, busy, menuOpen, detailsOpen, openMenu, o
   const isAdmin = role === 'admin';
   return <header className="topbar">
     <div className="topbar-brand">
-      {compact && <button className="icon-button" type="button" aria-expanded={menuOpen}
-        aria-label="Меню" onClick={openMenu}><Menu size={21} /></button>}
       <Brand navigate={home} />
     </div>
-    <div className="topbar-product">Бизнес-банк</div>
+    <div className="topbar-product"><span>Бизнес-банк</span></div>
     <div className="topbar-end">
       {!compact && <span className="environment"><FlaskConical size={14} />Демо-режим</span>}
       {compact && <button className="icon-button" type="button" aria-expanded={detailsOpen}
         aria-label={isAdmin ? 'Открыть трассировку' : 'Открыть бизнес-счёт'} onClick={openDetails}>
-        {isAdmin ? <Activity size={20} /> : <Wallet size={19} />}
+        {isAdmin ? <Activity size={20} /> : <Workflow size={19} />}
       </button>}
       <CustomSelect<Role> className="role-select" label="Переключить роль" options={roles} value={role}
         disabled={busy} onChange={changeRole} />
+      {compact && <button className="icon-button" type="button" aria-expanded={menuOpen}
+        aria-label="Меню" onClick={openMenu}><Menu size={21} /></button>}
     </div>
   </header>;
 }
@@ -44,19 +44,38 @@ function recentTitle(item: Recent) {
   catch { return 'Диалог'; }
 }
 
-export function Sidebar({ page, isAdmin, busy, disabled, recent, chatId, newChat, navigate, openChat }: {
+export function NavigationDock({ page, isAdmin, disabled, historyOpen, openHistory, newChat, navigate }: {
+  page: WorkspacePage; isAdmin: boolean; disabled: boolean; historyOpen: boolean; openHistory: () => void;
+  newChat: () => void; navigate: (page: WorkspacePage) => void;
+}) {
+  const sections = navigation.filter((item) => item.page !== 'admin' || isAdmin);
+  return <div className="dock-wrapper">
+    <nav className="navigation-dock" aria-label="Рабочее пространство">
+      <button className="dock-button dock-add" type="button" aria-label="Новый диалог" data-label="Новый диалог"
+        disabled={disabled} onClick={newChat}><Plus size={23} /></button>
+      <span className="dock-separator" aria-hidden="true" />
+      {sections.map(({ page: target, label, icon: Icon }) =>
+        <button className="dock-button" key={target} type="button" aria-label={label} data-label={label}
+          aria-current={page === target ? 'page' : undefined} onClick={() => navigate(target)}><Icon size={20} /></button>)}
+      <button className="dock-button" type="button" aria-label="История диалогов" data-label="История диалогов"
+        aria-expanded={historyOpen} onClick={openHistory}><History size={21} /></button>
+    </nav>
+  </div>;
+}
+
+export function Sidebar({ page, isAdmin, busy, disabled, recent, chatId, newChat, navigate, openChat, historyOnly }: {
   page: WorkspacePage; isAdmin: boolean; busy: boolean; disabled: boolean; recent: Recent[]; chatId?: string;
-  newChat: () => void; navigate: (page: WorkspacePage) => void; openChat: (id: string) => void;
+  newChat: () => void; navigate: (page: WorkspacePage) => void; openChat: (id: string) => void; historyOnly: boolean;
 }) {
   return <nav className="sidebar" aria-label="Рабочее пространство">
     <button type="button" className="button primary new-chat" onClick={newChat} disabled={disabled || busy}>
       <Plus size={19} />Новый диалог
     </button>
-    <div className="nav-section">
+    {!historyOnly && <div className="nav-section">
       {navigation.filter((item) => item.page !== 'admin' || isAdmin).map(({ page: target, label, icon: Icon }) =>
         <button type="button" className="nav-item" key={target} aria-current={page === target ? 'page' : undefined}
           onClick={() => navigate(target)}><Icon size={18} />{label}</button>)}
-    </div>
+    </div>}
     <section className="nav-section recent" aria-label="Недавние диалоги">
       <h2>Недавние диалоги</h2>
       {!recent.length && <p>Здесь появятся ваши запросы.</p>}
@@ -67,9 +86,9 @@ export function Sidebar({ page, isAdmin, busy, disabled, recent, chatId, newChat
           onClick={() => openChat(item.id)}><MessageSquare size={15} /><span>{title}</span></button>;
       })}
     </section>
-    <div className="sandbox-note">
+    {!historyOnly && <div className="sandbox-note">
       <FlaskConical size={17} />
       <div><strong>Демонстрационный банк</strong><small>Платежи выполняются в симуляторе.</small></div>
-    </div>
+    </div>}
   </nav>;
 }
