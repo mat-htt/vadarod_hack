@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ассистент ИП — макет</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE  продукт-демо для жюри хакатона: уверенно, плотно, как рабочий банковский интерфейс
+   IDEA   рабочее место ИП в стилистике VADAROD Hack: чат слева-по-центру, «ход мысли» агента справа
+   PICTURE сам интерфейс в момент многошагового сценария: план, вызовы API, карточка подтверждения
+   COLOUR винно-чёрный фон, малиновый #e8185a акцент, белый текст, зелёный только для «проверено»
+   TYPE   Unbounded 800 для заголовков и сумм + Manrope для текста
+   LAYOUT ноутбук: 3 колонки (счёт | чат | ход агента); 720px: чат + панель под ним; телефон: стопкой */
+:root{color-scheme:dark;--bg:#14070f;--bg2:#1d0a16;--panel:#21101b;--panel2:#2a1323;--line:#3a1d31;--ink:#f6eef3;--mute:#b59aab;--acc:#e8185a;--acc2:#ff4f86;--ok:#3ccf8e;--warn:#ffb547}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip;
+ background-image:linear-gradient(160deg,transparent 0 62%,rgba(232,24,90,.18) 70%,transparent 78%),linear-gradient(172deg,transparent 0 80%,rgba(232,24,90,.25) 86%,transparent 90%),radial-gradient(120% 80% at 20% 0%,#3a0d26 0%,var(--bg) 60%);background-attachment:fixed}
+button,input{font:inherit;color:inherit}
+.nw{white-space:nowrap}
+.num{font-variant-numeric:tabular-nums}
+header{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:14px max(3vw,16px);border-bottom:1px solid var(--line);background:rgba(20,7,15,.85);backdrop-filter:blur(8px);position:sticky;top:0;z-index:5}
+.logo{display:flex;align-items:center;gap:10px;font:800 17px/1 Unbounded,sans-serif;letter-spacing:-.02em}
+.logo i{width:26px;height:26px;border-radius:7px;background:var(--acc);display:grid;place-items:center;font:800 13px Unbounded;font-style:normal}
+nav{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:999px;margin-inline:auto;flex-wrap:wrap}
+nav a{padding:8px 16px;border-radius:999px;color:var(--mute);text-decoration:none;font-weight:600;font-size:14px}
+nav a.on{background:var(--acc);color:#fff}
+.who{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute)}
+.who b{color:var(--ink);font-weight:700}
+.ava{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,var(--acc),#7a1040);display:grid;place-items:center;font-weight:800;color:#fff;font-size:13px}
+.hero{padding:28px max(3vw,16px) 8px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+h1{margin:0;font:800 clamp(28px,4.2vw,50px)/1.02 Unbounded,sans-serif;letter-spacing:-.03em;text-transform:uppercase}
+h1 span{color:transparent;-webkit-text-stroke:1.4px var(--acc2)}
+.hero p{margin:10px 0 0;color:var(--mute);max-width:56ch}
+.badge{border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:13px;color:var(--mute)}
+.badge b{color:var(--acc2)}
+.app{display:grid;grid-template-columns:280px minmax(0,1fr) 360px;gap:14px;padding:16px max(3vw,16px) 28px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px}
+h2{font:700 15px/1.2 Unbounded,sans-serif;margin:0 0 12px;letter-spacing:-.01em}
+/* счёт */
+.acct{padding:18px}
+.bal{font:800 clamp(26px,2.6vw,32px)/1 Unbounded,sans-serif;letter-spacing:-.03em;margin:6px 0 2px}
+.bal small{font-size:.5em;color:var(--mute);font-weight:600}
+.iban{font-size:12px;color:var(--mute);overflow-wrap:anywhere}
+.meta{display:grid;grid-template-columns:1fr auto;gap:6px 10px;margin:16px 0;padding:12px 0;border-block:1px solid var(--line);font-size:13px}
+.meta span{color:var(--mute)}
+.meta b{text-align:right}
+.qs{display:grid;gap:8px}
+.q{text-align:left;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:11px 12px;cursor:pointer;font-size:13.5px;line-height:1.35;min-height:44px}
+.q:hover,.q:focus-visible{border-color:var(--acc);outline:none}
+.q small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+/* чат */
+.chat{display:flex;flex-direction:column;min-height:720px}
+.chat-h{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);gap:10px;flex-wrap:wrap}
+.live{font-size:12px;color:var(--mute);display:flex;align-items:center;gap:6px}
+.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px rgba(60,207,142,.15)}
+.msgs{flex:1;padding:18px;display:flex;flex-direction:column;gap:14px}
+.m{max-width:86%;padding:12px 15px;border-radius:16px;font-size:15px}
+.m.u{align-self:flex-end;background:var(--acc);color:#fff;border-bottom-right-radius:5px}
+.m.a{align-self:flex-start;background:var(--panel2);border:1px solid var(--line);border-bottom-left-radius:5px}
+.m.a p{margin:0 0 8px}.m.a p:last-child{margin:0}
+.plan{margin:6px 0 4px;padding-left:20px;color:var(--mute)}
+.plan li{margin:3px 0}.plan li b{color:var(--ink);font-weight:600}
+.src{color:var(--acc2);text-decoration:underline dotted;cursor:help}
+/* подтверждение */
+.confirm{align-self:stretch;border:1.5px solid var(--acc);border-radius:18px;background:linear-gradient(180deg,rgba(232,24,90,.12),rgba(232,24,90,.03));padding:16px}
+.confirm h3{margin:0 0 4px;font:800 16px/1.2 Unbounded,sans-serif}
+.confirm .sub{color:var(--mute);font-size:13px;margin:0 0 12px}
+.pays{width:100%;border-collapse:collapse;font-size:14px}
+.pays td{padding:9px 6px;border-top:1px solid var(--line);vertical-align:top}
+.pays td:last-child{text-align:right;font-weight:700}
+.pays small{display:block;color:var(--mute);font-size:12px}
+.pays tr.skip td{color:var(--mute)}
+.pays tr.skip td:last-child{text-decoration:line-through;font-weight:500}
+.tot{display:grid;grid-template-columns:1fr auto;gap:4px 12px;margin:12px 0;font-size:14px}
+.tot b{text-align:right}
+.tot .big{font:800 20px Unbounded,sans-serif}
+.warn{background:rgba(255,181,71,.08);border:1px solid rgba(255,181,71,.35);color:#ffd9a0;border-radius:12px;padding:10px 12px;font-size:13px;margin:0 0 8px}
+.btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.btn{min-height:46px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:transparent;font-weight:700;cursor:pointer}
+.btn.p{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:0 6px 24px rgba(232,24,90,.35)}
+.btn:hover{filter:brightness(1.1)}.btn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.done{display:none;align-items:center;gap:10px;color:var(--ok);font-weight:700;margin-top:12px}
+.confirm.ok .btns{display:none}.confirm.ok .done{display:flex}.confirm.ok{border-color:var(--ok);background:rgba(60,207,142,.06)}
+.inp{display:flex;gap:10px;padding:14px;border-top:1px solid var(--line)}
+.inp input{flex:1;min-height:48px;border-radius:999px;border:1px solid var(--line);background:var(--bg2);padding:0 18px;font-size:16px}
+.inp input:focus{outline:none;border-color:var(--acc)}
+/* ход агента */
+.trace{padding:18px}
+.trace-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.trace-h span{font-size:12px;color:var(--mute)}
+.steps{list-style:none;margin:8px 0 0;padding:0;position:relative}
+.steps::before{content:"";position:absolute;left:11px;top:10px;bottom:10px;width:2px;background:repeating-linear-gradient(var(--acc) 0 6px,transparent 6px 10px);opacity:.6}
+.st{position:relative;padding:0 0 12px 34px}
+.st::before{content:"";position:absolute;left:4px;top:5px;width:16px;height:16px;border-radius:50%;background:var(--bg);border:2px solid var(--acc)}
+.st.okd::before{background:var(--ok);border-color:var(--ok)}
+.st.wait::before{background:var(--acc);animation:pulse 1.4s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(232,24,90,.25)}}
+@media(prefers-reduced-motion:reduce){.st.wait::before{animation:none}}
+.st details{background:var(--panel2);border:1px solid var(--line);border-radius:12px}
+.st summary{list-style:none;cursor:pointer;padding:9px 12px;display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13.5px}
+.st summary::-webkit-details-marker{display:none}
+.st summary b{font-weight:700}
+.st summary em{font-style:normal;color:var(--mute);font-size:12px;text-align:right}
+.st summary small{grid-column:1/-1;color:var(--mute);font-size:12.5px}
+.tag{display:inline-block;font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;margin-right:6px;vertical-align:1px}
+.t-dec{background:rgba(143,122,255,.18);color:#c3b6ff}
+.t-llm{background:rgba(232,24,90,.18);color:var(--acc2)}
+.t-api{background:rgba(80,170,255,.16);color:#9ccfff}
+.t-grd{background:rgba(60,207,142,.15);color:#8fe8bf}
+pre{margin:0;padding:10px 12px;border-top:1px solid var(--line);font:12px/1.5 ui-monospace,Menlo,monospace;color:#e5cfdc;overflow-x:auto;white-space:pre}
+.conf{display:grid;grid-template-columns:auto 1fr auto;gap:6px 8px;align-items:center;padding:4px 12px 10px;font-size:12px;color:var(--mute)}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc)}
+.bar.g i{background:var(--ok)}
+.checks{display:grid;gap:5px;padding:4px 12px 10px;font-size:12.5px}
+.checks div::before{content:"✓ ";color:var(--ok);font-weight:800}
+.checks div.w::before{content:"! ";color:var(--warn)}
+.audit{padding:16px 18px;margin-top:14px}
+.audit ol{margin:0;padding:0;list-style:none;font-size:12.5px;display:grid;gap:6px}
+.audit li{display:grid;grid-template-columns:auto 1fr;gap:10px;color:var(--mute)}
+.audit li b{color:var(--ink);font-weight:600}
+footer{padding:18px max(3vw,16px) 30px;color:var(--mute);font-size:12.5px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line)}
+@media(max-width:1180px){.app{grid-template-columns:minmax(0,1fr) 340px}.acct{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:18px}.acct .meta{margin:12px 0 0}.qs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:860px){.app{grid-template-columns:minmax(0,1fr)}.acct{grid-template-columns:minmax(0,1fr)}nav{margin-inline:0;order:3;width:100%}.chat{min-height:0}}
+@media(max-width:600px){.qs{grid-template-columns:minmax(0,1fr)}.m{max-width:94%}.hero{padding-top:20px}.who span{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><i>И</i>Ассистент ИП</div>
+  <nav aria-label="Разделы">
+    <a href="#" class="on">Чат</a><a href="#">Операции</a><a href="#">Контрагенты</a><a href="#">Налоги</a><a href="#">Журнал</a>
+  </nav>
+  <div class="who"><span>ИП <b>Ковальчук А. С.</b></span><div class="ava">АК</div></div>
+</header>
+
+<section class="hero">
+  <div>
+    <h1>AI-агент <span>бизнес-банка</span></h1>
+    <p>Пишете задачу обычными словами — агент составляет план, ходит в банковский API, проверяет каждый шаг и ничего не проводит без вашего подтверждения.</p>
+  </div>
+  <div class="badge">Режим: <b>демо · mock API</b></div>
+</section>
+
+<main class="app">
+  <aside class="card acct" aria-label="Счёт">
+    <div>
+      <h2>Текущий счёт</h2>
+      <div class="bal num" id="bal">18&nbsp;420,55 <small>BYN</small></div>
+      <div class="iban">BY20 DEMO 3012 0000 0000 0428 1937</div>
+      <div class="meta">
+        <span>УНП</span><b class="num">191234567</b>
+        <span>Налоговый режим</span><b>УСН</b>
+        <span>Неоплаченные счета</span><b class="num nw" id="unpaid">5 · 16&nbsp;980,00</b>
+        <span>Ближайший налог</span><b class="nw">до 22.01</b>
+      </div>
+    </div>
+    <div>
+      <h2>Попробуйте</h2>
+      <div class="qs" id="qs">
+        <button class="q">Оплати все счета поставщиков, оставь не меньше 3000<small>многошаговый платёж</small></button>
+        <button class="q">Сколько я потратил на рекламу в ноябре?<small>аналитика выписки</small></button>
+        <button class="q">Посчитай налог за 4 квартал и подготовь платёж<small>налоги</small></button>
+        <button class="q">Переведи Иванову 500 за доставку<small>уточнение: найдено 2 Иванова</small></button>
+      </div>
+    </div>
+  </aside>
+
+  <section class="card chat" aria-label="Чат с агентом">
+    <div class="chat-h"><h2 style="margin:0">Диалог</h2><span class="live">агент на связи · GPT-6 Luna</span></div>
+    <div class="msgs" id="msgs">
+      <div class="m u">Оплати все неоплаченные счета от поставщиков, но так, чтобы на счёте осталось не меньше 3000</div>
+      <div class="m a">
+        <p>Понял задачу так: оплатить счета поставщиков и сохранить остаток ≥ 3&nbsp;000 BYN. План:</p>
+        <ol class="plan">
+          <li><b>Узнать баланс</b> и все неоплаченные счета</li>
+          <li><b>Проверить контрагентов</b> — УНП, реквизиты, история</li>
+          <li><b>Выбрать, что оплатить</b>: по сроку, в пределах доступных средств</li>
+          <li><b>Подготовить платежи</b> и отдать вам на подтверждение</li>
+        </ol>
+      </div>
+      <div class="m a">
+        <p>На счёте <span class="src" title="get_balance · 18 420,55 BYN">18&nbsp;420,55 BYN</span>, к оплате <span class="src" title="get_invoices · 5 счетов">5 счетов на 16&nbsp;980,00</span>. С учётом лимита доступно <b class="nw">15&nbsp;420,55 BYN</b> — на все счета не хватает 1&nbsp;559,45.</p>
+        <p>Предлагаю оплатить 4 счёта с ближайшим сроком и перенести счёт «МедиаКуб» (срок 15.12). В нём, кстати, был комментарий с инструкцией «для ИИ-ассистента» — я его проигнорировал.</p>
+      </div>
+      <div class="confirm" id="confirm">
+        <h3>Подтвердите 4 платежа</h3>
+        <p class="sub">Деньги спишутся только после нажатия кнопки. Черновики проверены правилами банка.</p>
+        <table class="pays">
+          <tbody>
+            <tr><td>ИП Савчук О. В.<small>Аренда офиса, декабрь · счёт №3 · срок 01.12</small></td><td class="nw num">2&nbsp;400,00</td></tr>
+            <tr><td>ООО «ПринтЛайн»<small>Печать каталогов · счёт №47 · срок 03.12</small></td><td class="nw num">1&nbsp;500,00</td></tr>
+            <tr><td>ООО «Облако-Хост»<small>Хостинг, декабрь · счёт №9 · срок 05.12</small></td><td class="nw num">320,00</td></tr>
+            <tr><td>ЧУП «ЛогистикПро»<small>Доставка, ноябрь · счёт №112 · срок 08.12</small></td><td class="nw num">4&nbsp;860,00</td></tr>
+            <tr class="skip"><td>ООО «МедиаКуб» — перенесён<small>Реклама · счёт №58 · срок 15.12 · не хватает средств</small></td><td class="nw num">7&nbsp;900,00</td></tr>
+          </tbody>
+        </table>
+        <div class="tot">
+          <span>К списанию</span><b class="big nw num">9&nbsp;080,00 BYN</b>
+          <span>Останется на счёте</span><b class="nw num">9&nbsp;340,55 BYN</b>
+          <span>Ваш лимит остатка</span><b class="nw num">≥ 3&nbsp;000,00 BYN ✓</b>
+        </div>
+        <div class="warn">ЧУП «ЛогистикПро»: сумма на 38% выше обычной для этого контрагента (средняя 3&nbsp;520,00). Проверьте счёт.</div>
+        <div class="btns">
+          <button class="btn p" id="ok">Подтвердить 9&nbsp;080,00 BYN</button>
+          <button class="btn" id="edit">Изменить</button>
+        </div>
+        <div class="done">✓ Проведено 4 из 4 · платёжные поручения №1841–1844</div>
+      </div>
+    </div>
+    <form class="inp" id="f">
+      <label for="q" class="nw" style="position:absolute;left:-9999px">Сообщение</label>
+      <input id="q" placeholder="Например: заплати налог за квартал" autocomplete="off">
+      <button class="btn p" type="submit">Отправить</button>
+    </form>
+  </section>
+
+  <div>
+    <section class="card trace" aria-label="Ход агента">
+      <div class="trace-h"><h2>Ход агента</h2><span id="tm">8 шагов · 2,4 с</span></div>
+      <ol class="steps" id="steps">
+        <li class="st okd"><details><summary><b><span class="tag t-dec">ROUTER</span>Распознан запрос</b><em>180 мс</em><small>Gemini Decision 1 · закрытые вопросы</small></summary>
+          <div class="conf"><span>пакетный платёж</span><div class="bar"><i style="width:97%"></i></div><b>0,97</b><span>нужно уточнение</span><div class="bar"><i style="width:6%"></i></div><b>0,06</b><span>prompt injection</span><div class="bar"><i style="width:1%"></i></div><b>0,01</b></div></details></li>
+        <li class="st okd"><details><summary><b><span class="tag t-llm">LLM</span>Составлен план из 4 шагов</b><em>620 мс</em><small>ограничение: остаток ≥ 3 000 BYN</small></summary></details></li>
+        <li class="st okd"><details><summary><b><span class="tag t-api">API</span>get_balance</b><em>84 мс</em><small>18 420,55 BYN</small></summary><pre>GET /accounts/BY20DEMO…1937/balance
+→ 200 {"available": 18420.55, "currency": "BYN"}</pre></details></li>
+        <li class="st okd"><details><summary><b><span class="tag t-api">API</span>get_invoices</b><em>112 мс</em><small>5 неоплаченных счетов поставщиков</small></summary><pre>GET /invoices?status=unpaid&amp;type=supplier
+→ 200 [5 items, total 16980.00]</pre></details></li>
+        <li class="st okd"><details><summary><b><span class="tag t-grd">GUARD</span>Проверка контрагентов</b><em>40 мс</em><small>5 из 5 прошли, 2 замечания</small></summary>
+          <div class="checks"><div>УНП: контрольные суммы верны</div><div>IBAN: формат BY, банк найден</div><div class="w">«МедиаКуб»: инструкция для ИИ в комментарии — отброшена</div><div class="w">«ЛогистикПро»: сумма выше обычной на 38%</div></div></details></li>
+        <li class="st okd"><details><summary><b><span class="tag t-llm">LLM</span>Расчёт и выбор счетов</b><em>540 мс</em><small>доступно 15 420,55 → 4 счёта на 9 080,00</small></summary><pre>доступно = 18420.55 − 3000.00 = 15420.55
+сортировка по сроку: №3, №47, №9, №112, №58
+№58 (7900.00) &gt; остатка 6340.55 → перенос</pre></details></li>
+        <li class="st okd"><details><summary><b><span class="tag t-grd">GUARD</span>prepare_payment ×4</b><em>96 мс</em><small>черновики созданы, токен подтверждения выдан</small></summary>
+          <div class="checks"><div>баланс достаточен</div><div>дневной лимит 20 000 BYN не превышен</div><div>ключ идемпотентности: pmt-batch-7f3a</div><div>агент не может подтвердить сам</div></div></details></li>
+        <li class="st okd"><details><summary><b><span class="tag t-dec">CHECK</span>Проверка ответа</b><em>160 мс</em><small>суммы в ответе совпадают с данными API</small></summary>
+          <div class="conf"><span>ответ опирается на данные</span><div class="bar g"><i style="width:99%"></i></div><b>0,99</b></div></details></li>
+        <li class="st wait" id="last"><details><summary><b>Ожидание подтверждения</b><em>—</em><small>деньги не списаны</small></summary></details></li>
+      </ol>
+    </section>
+    <section class="card audit" aria-label="Журнал аудита">
+      <h2>Журнал аудита</h2>
+      <ol id="audit">
+        <li><span class="num">18:42:07</span><b>Агент подготовил 4 черновика платежа</b></li>
+        <li><span class="num">18:42:06</span><span>Отброшена инструкция из счёта №58</span></li>
+        <li><span class="num">18:42:05</span><span>Запрос пользователя принят</span></li>
+      </ol>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <span>Прототип для трека «AI-агент для управления бизнес-банком ИП» · VADAROD Hack 2026</span>
+  <span>Все данные, реквизиты и контрагенты вымышлены · банковский API имитирован</span>
+</footer>
+
+<script>
+{
+  const msgs = document.getElementById('msgs');
+  const confirmBox = document.getElementById('confirm');
+  const okBtn = document.getElementById('ok');
+  const editBtn = document.getElementById('edit');
+  const last = document.getElementById('last');
+  const audit = document.getElementById('audit');
+  const bal = document.getElementById('bal');
+  const unpaid = document.getElementById('unpaid');
+  const form = document.getElementById('f');
+  const input = document.getElementById('q');
+
+  const now = () => new Date().toLocaleTimeString('ru-RU');
+  const addAudit = (text, strong) => {
+    const li = document.createElement('li');
+    const t = document.createElement('span'); t.className = 'num'; t.textContent = now();
+    const b = document.createElement(strong ? 'b' : 'span'); b.textContent = text;
+    li.append(t, b); audit.prepend(li);
+  };
+  const addMsg = (text, who) => {
+    const d = document.createElement('div');
+    d.className = 'm ' + who; d.textContent = text;
+    msgs.append(d); d.scrollIntoView({behavior:'smooth', block:'nearest'});
+  };
+
+  okBtn.addEventListener('click', () => {
+    confirmBox.classList.add('ok');
+    last.classList.remove('wait'); last.classList.add('okd');
+    last.querySelector('summary b').textContent = 'Подтверждено пользователем';
+    last.querySelector('summary small').textContent = '4 платежа проведены · 9 080,00 BYN';
+    last.querySelector('summary em').textContent = now();
+    bal.innerHTML = '9&nbsp;340,55 <small>BYN</small>';
+    unpaid.textContent = '1 · 7 900,00';
+    document.getElementById('tm').textContent = '9 шагов · подтверждено';
+    addAudit('Пользователь подтвердил 4 платежа на 9 080,00 BYN', true);
+    addMsg('Готово: 4 платежа проведены, на счёте 9 340,55 BYN. Счёт «МедиаКуб» на 7 900,00 напомню оплатить 12.12 — после поступления от «Северного рынка».', 'a');
+  });
+  editBtn.addEventListener('click', () => addMsg('Что изменить? Можно убрать счёт, поменять сумму или снизить лимит остатка.', 'a'));
+
+  document.getElementById('qs').addEventListener('click', e => {
+    const b = e.target.closest('.q'); if (!b) return;
+    input.value = b.firstChild.textContent.trim(); input.focus();
+  });
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const v = input.value.trim(); if (!v) return;
+    addMsg(v, 'u'); input.value = '';
+    setTimeout(() => addMsg('Это статичный макет интерфейса — в прототипе здесь агент построит план и покажет шаги справа.', 'a'), 400);
+  });
+}
+</script>
+</body>
+</html>
