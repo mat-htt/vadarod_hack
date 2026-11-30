@@ -66,14 +66,14 @@ export interface ClarifyEvent extends EventBase {
 export interface PaymentItem {
   counterparty: string
   purpose: string
-  invoice?: string
-  due?: string
+  invoice?: string | null
+  due?: string | null
   amount: Money
 }
 
 export interface SkippedItem {
   counterparty: string
-  invoice?: string
+  invoice?: string | null
   amount: Money
   reason: string
 }

@@ -16,10 +16,8 @@ npm run lint
 
 - `src/api/` — типы и функции строго по контракту (`CLAUDE.md`, `contracts/events.md`).
   `http.ts` — настоящий агент, поток `/api/chat` читается через `fetch` + `ReadableStream` (`sse.ts`).
-  `mock.ts` — режим заглушек: выбирает сценарий по словам, как `ScriptedProvider`.
-- `src/mocks/*.jsonl` — временные потоки для сценариев, которых ещё нет в `contracts/fixtures/`
-  (баланс, «Иванов» с уточнением, ошибка `INSUFFICIENT_FUNDS`, «пока не умею»).
-  Файл с тем же именем в `contracts/fixtures/` автоматически главнее.
+  `mock.ts` — режим заглушек: проигрывает `contracts/fixtures/*.jsonl` (записаны из настоящего агента),
+  поток выбирается по словам, как в `ScriptedAgent`.
 - `src/state/reducer.ts` — один reducer: состояние чата и хода агента строится из событий.
 - `src/components/` — `AccountPanel`, `Chat`, `TracePanel`, `ConfirmCard`, `ClarifyOptions`, `ErrorCard`, `AuditLog`.
 

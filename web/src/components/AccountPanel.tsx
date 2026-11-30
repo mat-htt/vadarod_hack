@@ -1,5 +1,5 @@
 import type { Account, TaxRegime } from '../api'
-import { fmtAmount, fmtDate } from '../format'
+import { fmtAmount, fmtDate, fmtIban } from '../format'
 import { btnGhost, card, sectionTitle } from './ui'
 
 const REGIME: Record<TaxRegime, string> = {
@@ -36,7 +36,7 @@ export function AccountPanel({ account, error, loading, onRetry, suggestions, on
             <div className="num mt-1 text-[32px] font-bold leading-tight tracking-tight" aria-live="polite">
               {fmtAmount(account.balance)} <span className="text-base font-semibold text-muted">{account.currency}</span>
             </div>
-            <div className="mt-1 break-all text-xs text-muted">{account.iban}</div>
+            <div className="mt-1 break-all text-xs text-muted">{fmtIban(account.iban)}</div>
             <div className="mt-1 text-sm font-medium">{account.name}</div>
             <dl className="mt-4 grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 rounded-ctl bg-surface-2 p-3 text-[13px]">
               <dt className="text-muted">УНП</dt>

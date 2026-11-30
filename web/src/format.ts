@@ -13,6 +13,11 @@ export function fmtMoney(value: string, currency = 'BYN'): string {
   return `${fmtAmount(value)} ${currency}`
 }
 
+/** "BY07DEMO3012…" → "BY07 DEMO 3012 …" */
+export function fmtIban(iban: string): string {
+  return iban.replace(/\s+/g, '').replace(/(.{4})(?=.)/g, '$1 ')
+}
+
 /** "2026-12-01" → "01.12" */
 export function fmtDayMonth(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)

@@ -1,27 +1,20 @@
-// Режим VITE_MOCK=1: проигрывает потоки из contracts/fixtures/*.jsonl (и временные из src/mocks/)
-// и отвечает заглушками на остальные запросы. Цифры — из CLAUDE.md, на фронте ничего не считается.
+// Режим VITE_MOCK=1: проигрывает потоки из contracts/fixtures/*.jsonl (записаны из настоящего агента)
+// и отвечает заглушками на остальные запросы. Цифры берутся из fixtures и CLAUDE.md, на фронте ничего не считается.
 import { ApiError } from './errors'
 import type { AgentApi } from './client'
-import type { Account, AgentEvent, AuditEntry, AuditKind, ConfirmResponse } from './types'
+import type { Account, AgentEvent, AuditEntry, AuditKind, ConfirmRequestEvent, ConfirmResponse } from './types'
+import { fmtMoney, plural } from '../format'
 
-const contractFixtures = import.meta.glob('../../../contracts/fixtures/*.jsonl', {
+const fixtureFiles = import.meta.glob('../../../contracts/fixtures/*.jsonl', {
   query: '?raw',
   import: 'default',
   eager: true,
 }) as Record<string, string>
 
-const localFixtures = import.meta.glob('../mocks/*.jsonl', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-}) as Record<string, string>
-
-const baseName = (path: string) => path.split('/').pop()!.replace(/\.jsonl$/, '')
-
-/** Файлы из contracts/ главнее временных из src/mocks/ с тем же именем. */
 const fixtures: Record<string, string> = {}
-for (const [p, text] of Object.entries(localFixtures)) fixtures[baseName(p)] = text
-for (const [p, text] of Object.entries(contractFixtures)) fixtures[baseName(p)] = text
+for (const [path, text] of Object.entries(fixtureFiles)) {
+  fixtures[path.split('/').pop()!.replace(/\.jsonl$/, '')] = text
+}
 
 function parseJsonl(text: string): AgentEvent[] {
   return text
@@ -31,15 +24,21 @@ function parseJsonl(text: string): AgentEvent[] {
     .map((l) => JSON.parse(l) as AgentEvent)
 }
 
-/** Выбор сценария по словам — как в ScriptedProvider. */
+/** Выбор потока по словам — как сценарии ScriptedAgent (таблица в CLAUDE.md и contracts/events.md). */
 export function pickFixture(message: string, choiceId?: string): string {
   const m = message.toLowerCase().replace(/ё/g, 'е')
-  if (choiceId && fixtures[`clarify_${choiceId}`]) return `clarify_${choiceId}`
-  if (m.includes('оплати все') || m.includes('все счета')) return 'batch'
-  if (m.includes('сколько') && (m.includes('счет') || m.includes('баланс'))) return 'balance'
-  if (m.includes('баланс')) return 'balance'
-  if (m.includes('иванов')) return 'clarify'
-  if (/25\s?000/.test(m) || m.includes('ошибк')) return 'error'
+  const has = (...words: string[]) => words.some((w) => m.includes(w))
+  if (choiceId) return 'ivanov_pick'
+  if (has('оплати все', 'все счета')) return 'batch'
+  if (has('заплати', 'переведи', 'оплати')) {
+    if (has('иванов')) return 'ivanov'
+    if (has('петров')) return 'error_unp'
+    if (/50\s?000/.test(m)) return 'error_funds'
+    return 'pay'
+  }
+  if (has('потратил', 'ушло', 'расход')) return 'spend'
+  if (has('поступлен', 'пришло', 'больше всех')) return 'incoming'
+  if (has('баланс', 'на счете', 'сколько денег')) return 'balance'
   return 'unknown'
 }
 
@@ -48,7 +47,7 @@ export function pickFixture(message: string, choiceId?: string): string {
 const INITIAL_ACCOUNT: Account = {
   name: 'ИП Ковальчук А. С.',
   unp: '191234563',
-  iban: 'BY07 DEMO 3012 0000 0000 0428 1937',
+  iban: 'BY07DEMO30120000000004281937',
   tax_regime: 'usn',
   balance: '18420.55',
   currency: 'BYN',
@@ -56,62 +55,33 @@ const INITIAL_ACCOUNT: Account = {
   next_tax_due: '2027-01-22',
 }
 
-/** Готовые итоги подтверждения по draft_id (цифры из CLAUDE.md и mock-сценариев). */
-const CONFIRM_OUTCOMES: Record<
-  string,
-  { response: ConfirmResponse; account: Partial<Account>; audit: string }
-> = {
-  d_demo_1: {
-    response: {
-      status: 'done',
-      payment_ids: ['1841', '1842', '1843', '1844'],
-      total: '9080.00',
-      balance: '9340.55',
-      message: 'Готово: 4 платежа проведены, на счёте 9 340,55 BYN.',
-    },
-    account: { balance: '9340.55', unpaid: { count: 1, total: '7900.00' } },
-    audit: 'Пользователь подтвердил 4 платежа на 9 080,00 BYN',
-  },
-  d_demo_cp06: {
-    response: {
-      status: 'done',
-      payment_ids: ['1845'],
-      total: '500.00',
-      balance: '17920.55',
-      message: 'Готово: платёж ИП Иванов И. И. проведён, на счёте 17 920,55 BYN.',
-    },
-    account: { balance: '17920.55' },
-    audit: 'Пользователь подтвердил платёж на 500,00 BYN',
-  },
-  d_demo_cp07: {
-    response: {
-      status: 'done',
-      payment_ids: ['1845'],
-      total: '500.00',
-      balance: '17920.55',
-      message: 'Готово: платёж ИП Иванов С. П. проведён, на счёте 17 920,55 BYN.',
-    },
-    account: { balance: '17920.55' },
-    audit: 'Пользователь подтвердил платёж на 500,00 BYN',
-  },
+/** Сводка по неоплаченным счетам после подтверждения — готовые числа из демо-данных. */
+const UNPAID_AFTER: Record<string, Account['unpaid']> = {
+  batch: { count: 1, total: '7900.00' },
+  pay: { count: 4, total: '15480.00' },
+}
+
+/** draft_id → черновик и имя потока, из которого он пришёл. */
+const drafts = new Map<string, { event: ConfirmRequestEvent; fixture: string }>()
+for (const [name, text] of Object.entries(fixtures)) {
+  for (const ev of parseJsonl(text)) {
+    if (ev.type === 'confirm_request') drafts.set(ev.draft_id, { event: ev, fixture: name })
+  }
 }
 
 let account: Account = structuredClone(INITIAL_ACCOUNT)
 let audit: AuditEntry[] = []
 const usedTokens = new Set<string>()
+let nextPaymentId = 1841
 
 function auditKind(text: string): AuditKind {
-  if (/^Запрос пользователя|^Пользователь/.test(text)) return 'user'
-  if (/отброшен|отклон/i.test(text)) return 'guard'
+  if (/^Запрос/.test(text)) return 'user'
+  if (/^Ошибка|отброшен/i.test(text)) return 'guard'
   return 'agent'
 }
 
-function nowIso(): string {
-  return new Date().toISOString()
-}
-
 function pushAudit(text: string, kind: AuditKind = auditKind(text)) {
-  audit = [{ ts: nowIso(), text, kind }, ...audit]
+  audit = [{ ts: new Date().toISOString(), text, kind }, ...audit]
 }
 
 const sleep = (ms: number, signal?: AbortSignal) =>
@@ -127,8 +97,7 @@ const delay = () => 300 + Math.random() * 300
 
 export const mockApi: AgentApi = {
   async chat(req, onEvent, signal) {
-    const name = pickFixture(req.message, req.choice_id)
-    const events = parseJsonl(fixtures[name] ?? fixtures.unknown)
+    const events = parseJsonl(fixtures[pickFixture(req.message, req.choice_id)] ?? fixtures.unknown ?? '')
     for (const ev of events) {
       await sleep(delay(), signal)
       if (ev.type === 'audit') pushAudit(ev.text)
@@ -138,14 +107,25 @@ export const mockApi: AgentApi = {
 
   async confirmPayment({ draft_id, token }) {
     await sleep(500)
-    const outcome = CONFIRM_OUTCOMES[draft_id]
-    if (!outcome || usedTokens.has(token)) {
+    const draft = drafts.get(draft_id)
+    if (!draft || draft.event.token !== token || usedTokens.has(token)) {
       throw new ApiError('TOKEN_INVALID', 'Токен подтверждения уже использован или неверен. Подготовьте платёж заново.')
     }
     usedTokens.add(token)
-    account = { ...account, ...outcome.account }
-    pushAudit(outcome.audit, 'payment')
-    return structuredClone(outcome.response)
+    const { event, fixture } = draft
+    const n = event.payments.length
+    const ids = event.payments.map(() => String(nextPaymentId++))
+    const counted = `${n} ${plural(n, ['платёж проведён', 'платежа проведены', 'платежей проведены'])}`
+    account = { ...account, balance: event.balance_after, unpaid: UNPAID_AFTER[fixture] ?? account.unpaid }
+    pushAudit(`Пользователь подтвердил: ${counted} на ${fmtMoney(event.total)}`, 'payment')
+    const res: ConfirmResponse = {
+      status: 'done',
+      payment_ids: ids,
+      total: event.total,
+      balance: event.balance_after,
+      message: `Готово: ${counted}, на счёте ${fmtMoney(event.balance_after)}.`,
+    }
+    return res
   },
 
   async getAccount() {
@@ -163,5 +143,6 @@ export const mockApi: AgentApi = {
     account = structuredClone(INITIAL_ACCOUNT)
     audit = []
     usedTokens.clear()
+    nextPaymentId = 1841
   },
 }
