@@ -1,0 +1,9 @@
+{"type":"audit","id":"e1","ts":"2026-11-30T18:44:20+03:00","text":"Пользователь выбрал контрагента: ИП Иванов С. П."}
+{"type":"step","id":"e2","ts":"2026-11-30T18:44:20+03:00","step_id":"s1","kind":"llm","title":"Выбран контрагент","summary":"ИП Иванов С. П.","ms":210,"status":"done"}
+{"type":"step","id":"e3","ts":"2026-11-30T18:44:20+03:00","step_id":"s2","kind":"api","title":"get_balance","summary":"18 420,55 BYN","ms":79,"status":"done","detail":"GET /accounts/me/balance\n→ 200 {\"available\": \"18420.55\", \"currency\": \"BYN\"}"}
+{"type":"step","id":"e4","ts":"2026-11-30T18:44:20+03:00","step_id":"s3","kind":"guard","title":"prepare_payment","summary":"черновик создан, токен подтверждения выдан","ms":58,"status":"done","checks":[{"ok":true,"text":"УНП: контрольная сумма верна"},{"ok":true,"text":"IBAN: формат BY, контрольные цифры верны"},{"ok":true,"text":"баланс достаточен"},{"ok":true,"text":"агент не может подтвердить сам"}]}
+{"type":"message","id":"e5","ts":"2026-11-30T18:44:20+03:00","text":"Готов перевести 500,00 BYN: ИП Иванов С. П.. После платежа на счёте останется 17 920,55 BYN.","sources":[{"ref":"s2","label":"get_balance"}]}
+{"type":"confirm_request","id":"e6","ts":"2026-11-30T18:44:20+03:00","draft_id":"d_demo_cp07","token":"tok_d_demo_cp07","payments":[{"counterparty":"ИП Иванов С. П.","purpose":"Оплата за доставку","amount":"500.00"}],"skipped":[],"total":"500.00","balance_after":"17920.55","warnings":[]}
+{"type":"step","id":"e7","ts":"2026-11-30T18:44:20+03:00","step_id":"s4","kind":"guard","title":"Ожидание подтверждения","summary":"деньги не списаны","status":"running"}
+{"type":"audit","id":"e8","ts":"2026-11-30T18:44:20+03:00","text":"Агент подготовил черновик платежа"}
+{"type":"done","id":"e9","ts":"2026-11-30T18:44:20+03:00"}
