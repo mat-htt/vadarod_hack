@@ -7,6 +7,7 @@ AI-агент для бизнес-банка ИП: чат на естестве�
 - Правила и контракты: [CLAUDE.md](CLAUDE.md)
 - План работ: [ROADMAP.md](ROADMAP.md)
 - Макет: [design/mockup.html](design/mockup.html)
+- Сценарий демо: [docs/DEMO.md](docs/DEMO.md) · сравнение вариантов: [docs/COMPARE.md](docs/COMPARE.md)
 
 ## Структура
 
