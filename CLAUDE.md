@@ -99,6 +99,37 @@ web (5173) ──HTTP/SSE──▶ agent (8000) ──HTTP──▶ bank (8001)
 
 Фронт читает поток через `fetch` + `ReadableStream` (EventSource не умеет POST).
 
+Формы запросов и ответов:
+
+```jsonc
+// POST /api/chat — запрос
+{"session_id":"uuid", "message":"текст", "choice_id":"cp_07"}   // choice_id только при ответе на clarify
+// ответ: text/event-stream, строки вида  data: {...}\n\n , последнее событие {"type":"done"}
+
+// POST /api/payments/confirm — запрос
+{"draft_id":"d_1", "token":"…"}
+// ответ 200
+{"status":"done", "payment_ids":["1841","1842","1843","1844"], "total":"9080.00",
+ "balance":"9340.55", "message":"Готово: 4 платежа проведены, на счёте 9 340,55 BYN."}
+// ответ 4xx: {"error":{"code":"TOKEN_INVALID","message":"…"}}
+
+// GET /api/account — ответ
+{"name":"ИП Ковальчук А. С.", "unp":"191234567", "iban":"BY…", "tax_regime":"usn",
+ "balance":"18420.55", "currency":"BYN",
+ "unpaid":{"count":5, "total":"16980.00"}, "next_tax_due":"2027-01-22"}
+// tax_regime: "single" (единый налог) | "income" (подоходный) | "usn" (УСН)
+
+// PATCH /api/account — запрос {"tax_regime":"single"}, ответ как у GET
+
+// GET /api/audit — ответ, новые сверху
+[{"ts":"2026-12-01T18:42:07+03:00", "text":"Агент подготовил 4 черновика платежа", "kind":"agent"}]
+// kind: user | agent | guard | payment
+
+// POST /api/demo/reset — ответ {"status":"ok"}
+```
+
+После успешного подтверждения фронт заново запрашивает `/api/account` и `/api/audit`.
+
 ## Контракт: события агент → UI
 
 Каждое событие — одна строка SSE `data: {...}`. Общие поля: `type`, `id`, `ts`.
