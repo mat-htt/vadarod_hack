@@ -172,7 +172,7 @@ def _transactions(rng: random.Random) -> list[tuple]:
 
     months = [(2026, 9, "сентябрь"), (2026, 10, "октябрь"), (2026, 11, "ноябрь")]
     logistik = iter(["3400.00", "3650.00", "3480.00", "3600.00", "3390.00", "3600.00"])  # средняя 3520.00
-    ads = {9: "5200.00", 10: "6100.00", 11: "7400.00"}
+    ads = {9: "6900.00", 10: "7600.00", 11: "7400.00"}  # средняя 7300 — счёт 7900 не аномалия
 
     for y, m, name in months:
         out(date(y, m, 1), "2400.00", "cp_01", RENT, f"Аренда офиса, {name}")
@@ -181,7 +181,7 @@ def _transactions(rng: random.Random) -> list[tuple]:
         for day in (8, 22):
             out(date(y, m, day), next(logistik), "cp_04", DELIVERY, f"Доставка заказов, {name}")
         for day in sorted(rng.sample(range(2, 28), 3)):
-            amount = D(rng.randrange(600, 1801, 5))
+            amount = D(rng.randrange(1300, 1801, 5))  # обычно 1300–1800 — счёт 1500 не аномалия
             out(date(y, m, day), amount, "cp_02", PRINT, "Печать рекламной продукции")
         last_day = (date(y, m + 1, 1) if m < 12 else date(y + 1, 1, 1)) - timedelta(days=1)
         rows.append((min(last_day, PERIOD_END), "out", D("25.00"), None, FEES, f"Обслуживание счёта, {name}"))

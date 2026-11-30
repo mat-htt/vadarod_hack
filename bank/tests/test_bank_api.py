@@ -50,6 +50,7 @@ def test_account(client):
     assert me["unp"] == "191234563"
     assert me["balance"] == "18420.55"
     assert me["tax_regime"] == "usn"
+    assert me["daily_limit"] == "20000.00" and me["spent_today"] == "0.00"
     assert client.get("/accounts/me/balance").json() == {"available": "18420.55", "currency": "BYN"}
 
 
@@ -104,6 +105,7 @@ def test_batch_payment_end_to_end(client):
     assert len(done["payment_ids"]) == 4
     assert done["balance"] == "9340.55"
     assert client.get("/accounts/me/balance").json()["available"] == "9340.55"
+    assert client.get("/accounts/me").json()["spent_today"] == "9080.00"
     unpaid = client.get("/invoices", params={"status": "unpaid"}).json()
     assert [i["number"] for i in unpaid] == ["№58"]
     out_today = client.get("/transactions", params={"date_from": "2026-11-30", "direction": "out"}).json()

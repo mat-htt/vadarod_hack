@@ -132,6 +132,8 @@ class Bank:
                 "name": self._meta("name"), "unp": self._meta("unp"), "iban": self._meta("iban"),
                 "tax_regime": self._meta("tax_regime"), "currency": self._meta("currency"),
                 "balance": to_str(self.balance()),
+                "daily_limit": to_str(self.settings.daily_limit),
+                "spent_today": to_str(self._daily_spent()),
             }
 
     def set_tax_regime(self, regime: str) -> dict:

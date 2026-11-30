@@ -19,6 +19,7 @@ class Settings:
     anomaly_threshold: Decimal
     anomaly_min_history: int
     token_ttl_seconds: int
+    tax_next_due: date | None = None
 
 
 def _find_config() -> Path:
@@ -43,4 +44,5 @@ def load_settings() -> Settings:
         anomaly_threshold=Decimal(raw["anomaly"]["threshold"]),
         anomaly_min_history=int(raw["anomaly"]["min_history"]),
         token_ttl_seconds=int(raw["bank"]["token_ttl_seconds"]),
+        tax_next_due=date.fromisoformat(raw["tax"]["next_due"]) if raw.get("tax", {}).get("next_due") else None,
     )
