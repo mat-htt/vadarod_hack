@@ -83,16 +83,22 @@ web (5173) ──HTTP/SSE──▶ agent (8000) ──HTTP──▶ bank (8001)
 | GET | `/accounts/me` | профиль ИП: имя, УНП, IBAN, налоговый режим, баланс |
 | GET | `/accounts/me/balance` | `{"available": "18420.55", "currency": "BYN"}` |
 | GET | `/transactions` | фильтры: `date_from`, `date_to`, `direction=in\|out`, `counterparty_id`, `category` |
-| GET | `/counterparties` | `?q=` поиск по имени или УНП; может вернуть несколько совпадений |
-| GET | `/invoices` | `?status=unpaid` счета к оплате |
+| GET | `/counterparties` | `?q=` поиск по имени, торговому названию или УНП (подстрока, без учёта регистра); может вернуть несколько |
+| GET | `/counterparties/{id}` | один контрагент; поле `display` — имя для показа |
+| GET | `/invoices` | `?status=unpaid\|paid\|all` счета к оплате, по умолчанию unpaid |
 | POST | `/payments/prepare` | черновик: `{items: [{counterparty_id, amount, purpose, invoice_id?}], idempotency_key}` → `{draft_id, token, expires_at, items, total, balance_after}` |
 | POST | `/payments/confirm` | `{draft_id, token}` → `{status: "done", payment_ids: [...]}`. Токен одноразовый |
 | PATCH | `/accounts/me` | смена налогового режима |
 | POST | `/admin/reset` | вернуть демо-данные к исходным |
 | POST | `/admin/fail-next` | `{code}`: следующий запрос вернёт эту ошибку (для демо сбоев) |
+| GET | `/health` | `{"status":"ok"}` |
+
+Запуск: `uv run uvicorn bank.main:create_app --factory --port 8001`, документация — `localhost:8001/docs`.
+База SQLite: `BANK_DB`, по умолчанию `bank/data/bank.db`; при первом запуске заполняется генератором.
 
 Коды ошибок: `INSUFFICIENT_FUNDS`, `INVALID_UNP`, `INVALID_IBAN`, `DAILY_LIMIT_EXCEEDED`,
-`TOKEN_INVALID`, `TOKEN_EXPIRED`, `DUPLICATE_PAYMENT`, `BANK_UNAVAILABLE`, `NOT_FOUND`, `INVALID_AMOUNT`.
+`TOKEN_INVALID`, `TOKEN_EXPIRED`, `DUPLICATE_PAYMENT`, `BANK_UNAVAILABLE`, `NOT_FOUND`, `INVALID_AMOUNT`,
+`INVALID_REQUEST` (неверный формат запроса).
 
 ## Контракт: agent (порт 8000), его вызывает web
 

@@ -2,7 +2,7 @@
 members = ["libs/ipcore", "bank", "agent"]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "httpx>=0.27"]
 
 [tool.pytest.ini_options]
 testpaths = ["libs/ipcore/tests", "bank/tests", "agent/tests"]
