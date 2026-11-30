@@ -3,8 +3,8 @@ module.exports = {
   theme: {
     colors: {
       transparent: 'transparent', current: 'currentColor', white: '#FFFFFF',
-      ink: '#444444', accent: '#D80957', success: '#444444', error: '#D80957',
-      canvas: '#F8F8F8', line: '#E8E8E8', muted: '#666666', rose: '#FDECF2',
+      canvas: '#1A1A1A', panel: '#242424', line: '#3A3A3A', muted: '#BEBABE',
+      accent: '#D80957', rose: '#FF79AC', error: '#D80957',
     },
   },
   plugins: [],

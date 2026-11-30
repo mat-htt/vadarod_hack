@@ -1,24 +1,24 @@
-import {
-  Activity, ChevronDown, ChevronRight, CircleHelp, CreditCard, FlaskConical, Menu, MessageSquare, Plus,
-  Settings as SettingsIcon, Shield, Sparkles, UserRound, Wallet, X,
-} from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Admin, Trace } from './Admin';
-import { Chat, Status } from './Chat';
+import { Settings as SettingsIcon, Shield, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Admin } from './Admin';
+import { Chat } from './Chat';
+import { DetailsPanel, TracePanel } from './DetailsPanel';
 import { Rules, type Rule, type RuleDraft } from './Rules';
+import { CustomSelect, MobileSheet, Status, useCompactLayout } from './Ui';
+import { Sidebar, Topbar, type WorkspacePage } from './Workspace';
 import {
-  ApiError, amount, bankAccount, idempotencyKey, request, type Action, type AdminPayment, type AuditRow,
+  ApiError, idempotencyKey, money, request, type Action, type AdminPayment, type AuditRow,
   type ChatResult, type History, type Message, type Model, type Overview, type Recent, type Role, type Session, type TaxMode,
 } from './api';
 
-type Page = 'chat' | 'admin' | 'settings';
-
-function recentTitle(item: Recent) {
-  try { return (JSON.parse(item.first || '{}') as { text?: string }).text || 'Диалог'; }
-  catch { return 'Диалог'; }
-}
+const taxOptions = [
+  { value: 'demo_income', label: 'С выручки · 6%' },
+  { value: 'demo_profit', label: 'С прибыли · 12%' },
+] as const;
 
 export function App() {
+  const compact = useCompactLayout();
+  const shell = useRef<HTMLDivElement>(null);
   const [session, setSession] = useState<Session>();
   const [overview, setOverview] = useState<Overview>();
   const [model, setModel] = useState<Model>();
@@ -27,12 +27,12 @@ export function App() {
   const [state, setState] = useState('intent');
   const [recent, setRecent] = useState<Recent[]>([]);
   const [rows, setRows] = useState<AuditRow[]>([]);
+  const [traceByChat, setTraceByChat] = useState<{ id: string; rows: AuditRow[] }>();
   const [payments, setPayments] = useState<AdminPayment[]>([]);
   const [rules, setRules] = useState<Rule[]>([]);
-  const [page, setPage] = useState<Page>('chat');
-  const [trace, setTrace] = useState(false);
+  const [page, setPage] = useState<WorkspacePage>('chat');
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [roleMenu, setRoleMenu] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState<(() => Promise<void>) | null>(null);
@@ -91,19 +91,35 @@ export function App() {
     localStorage.setItem('vadarod-role', role);
     applyHistory(role, history);
     setPage('chat');
-    setTrace(false);
+    setDetailsOpen(false);
     setMenu(false);
-    setRoleMenu(false);
   }
 
   useEffect(() => {
     void run(() => switchRole(localStorage.getItem('vadarod-role') === 'admin' ? 'admin' : 'business_user'));
-    function closeMenu(event: KeyboardEvent) {
-      if (event.key === 'Escape') { setMenu(false); setRoleMenu(false); }
-    }
-    window.addEventListener('keydown', closeMenu);
-    return () => window.removeEventListener('keydown', closeMenu);
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const fitViewport = () => {
+      if (viewport.scale === 1) shell.current?.style.setProperty('--visible-height', Math.round(viewport.height) + 'px');
+      else shell.current?.style.removeProperty('--visible-height');
+    };
+    fitViewport();
+    viewport.addEventListener('resize', fitViewport);
+    return () => viewport.removeEventListener('resize', fitViewport);
   }, []);
+
+  useEffect(() => {
+    if (!compact) { setMenu(false); setDetailsOpen(false); }
+  }, [compact]);
+
+  useEffect(() => {
+    if (session?.role !== 'admin' || !chatId) return;
+    let active = true;
+    void request<AuditRow[]>('/admin/audit?conversation_id=' + encodeURIComponent(chatId), session)
+      .then((result) => { if (active) setTraceByChat({ id: chatId, rows: result }); })
+      .catch(() => { if (active) setTraceByChat(undefined); });
+    return () => { active = false; };
+  }, [session, chatId, rows]);
 
   function newChat() {
     if (!session) return;
@@ -122,7 +138,7 @@ export function App() {
   }
 
   function applyReply(auth: Session, result: ChatResult, text?: string) {
-    const additions: Message[] = text ? [{ speaker: 'user', text }] : [];
+    const additions: Message[] = text ? [{ speaker: 'user', text, created_at: result.user_timestamp }] : [];
     additions.push({ speaker: 'assistant', ...result.reply });
     setMessages((old) => result.conversation_id === chatId ? [...old, ...additions] : additions);
     setChatId(result.conversation_id);
@@ -212,74 +228,39 @@ export function App() {
     });
   }
 
-  function navigate(to: Page) {
+  function navigate(to: WorkspacePage) {
     setPage(to);
     setError('');
     setMenu(false);
     setRetry(null);
   }
 
-  const traceRow = chatId ? rows.filter((row) => row.conversation_id === chatId) : rows;
+  const traceRows = !chatId ? rows : traceByChat?.id === chatId ? traceByChat.rows : rows.filter((row) => row.conversation_id === chatId);
+  const lastPayment = page === 'chat' ? messages.findLast((item) => item.payment)?.payment : undefined;
+  const pendingPayment = state === 'confirm' && lastPayment?.status === 'draft';
+  const title = page === 'chat' ? 'AI-ассистент' : page === 'settings' ? 'Настройки' : 'Администрирование';
+  const sidebar = <Sidebar page={page} isAdmin={isAdmin} busy={busy} disabled={!session} recent={recent} chatId={chatId}
+    newChat={newChat} navigate={navigate} openChat={(id) => void run(() => openChat(id))} />;
+  const details = isAdmin
+    ? <TracePanel rows={traceRows} model={model} busy={busy} refresh={() => session && void run(() => refresh(session))} />
+    : <DetailsPanel account={account} transactions={overview?.recent_transactions || []} payment={lastPayment}
+      pending={pendingPayment} busy={busy} showStatement={() => { setDetailsOpen(false); send('Покажи выписку за неделю'); }} />;
 
-  return <div className="app-shell">
-    <header className="topbar">
-      <div className="topbar-start">
-        <button className="icon-button mobile-nav-toggle" type="button" onClick={() => setMenu(!menu)}
-          aria-expanded={menu} aria-controls="workspace-nav" aria-label="Меню">{menu ? <X size={21} /> : <Menu size={21} />}</button>
-        <button className="brand" type="button" onClick={() => navigate('chat')}>
-          <span className="brand-symbol" aria-hidden="true"><i /><i /><i /></span><strong>vadarod<span>.</span></strong>
-        </button>
-        <span className="topbar-divider" /><span className="bank-label">Бизнес-банк</span>
-      </div>
-      <div className="topbar-end">
-        <span className="environment"><FlaskConical size={14} />Демо-режим</span>
-        {isAdmin && <button className="icon-button trace-top" type="button" aria-label="Открыть трассировку"
-          aria-pressed={trace} onClick={() => setTrace(!trace)}><Activity size={20} /></button>}
-        <div className="role-picker">
-          <button type="button" className="role-button" aria-expanded={roleMenu} aria-label="Переключить роль"
-            onClick={() => setRoleMenu(!roleMenu)} disabled={busy}>
-            {isAdmin ? <Shield size={17} /> : <UserRound size={17} />}
-            <span>{isAdmin ? 'Администратор' : 'Предприниматель'}</span><ChevronDown size={15} />
-          </button>
-          {roleMenu && <div className="role-options">
-            {([['business_user', 'Предприниматель'], ['admin', 'Администратор']] as const).map(([role, label]) =>
-              <button type="button" key={role} aria-pressed={session?.role === role} onClick={() => {
-                if (session?.role === role) { setRoleMenu(false); return; }
-                const key = idempotencyKey();
-                void run(() => switchRole(role, key));
-              }}>{role === 'admin' ? <Shield size={16} /> : <UserRound size={16} />}{label}</button>)}
-          </div>}
-        </div>
-      </div>
-    </header>
-    <div className={'workspace ' + (isAdmin && trace ? 'trace-open' : '')}>
-      {menu && <button type="button" className="mobile-backdrop" aria-label="Закрыть меню" onClick={() => setMenu(false)} />}
-      <nav className={'sidebar ' + (menu ? 'menu-open' : '')} id="workspace-nav" aria-label="Рабочее пространство">
-        <button type="button" className="button primary new-chat" onClick={newChat} disabled={busy || !session}><Plus size={19} />Новый диалог</button>
-        <div className="nav-section">
-          <h2>Рабочее пространство</h2>
-          <button type="button" className="nav-item" aria-current={page === 'chat' ? 'page' : undefined}
-            onClick={() => navigate('chat')}><MessageSquare size={18} />AI-ассистент</button>
-          <button type="button" className="nav-item" aria-current={page === 'settings' ? 'page' : undefined}
-            onClick={() => navigate('settings')}><SettingsIcon size={18} />Настройки</button>
-          {isAdmin && <button type="button" className="nav-item" aria-current={page === 'admin' ? 'page' : undefined}
-            onClick={() => navigate('admin')}><Shield size={18} />Администрирование</button>}
-        </div>
-        <div className="nav-section recent">
-          <h2>Недавние диалоги</h2>
-          {!recent.length && <p>Здесь появится история запросов.</p>}
-          {recent.map((item) => <button key={item.id} type="button" title={recentTitle(item)} disabled={busy}
-            className="recent-item" aria-current={chatId === item.id && page === 'chat' ? 'true' : undefined}
-            onClick={() => void run(() => openChat(item.id))}><MessageSquare size={15} /><span>{recentTitle(item)}</span></button>)}
-        </div>
-        <div className="sidebar-bottom"><CircleHelp size={16} /><span>Демо-данные бизнес-банка</span></div>
-      </nav>
+  return <div className="app-shell" ref={shell}>
+    <Topbar compact={compact} role={session?.role || 'business_user'} busy={busy} menuOpen={menu} detailsOpen={detailsOpen}
+      openMenu={() => setMenu(true)} openDetails={() => setDetailsOpen(true)} home={() => navigate('chat')}
+      changeRole={(role) => { const key = idempotencyKey(); void run(() => switchRole(role, key)); }} />
+    <div className="workspace">
+      {compact ? <MobileSheet open={menu} label="Рабочее пространство" edge="left" close={() => setMenu(false)}>{sidebar}</MobileSheet> : sidebar}
       <main className="main-panel">
-        <div className="panel-heading">
-          <div><span className="panel-icon"><Sparkles size={16} /></span><strong>{page === 'chat' ? 'AI-ассистент' : page === 'settings' ? 'Настройки' : 'Режим администратора'}</strong></div>
+        <header className="panel-heading">
+          <div><span className="panel-icon">{page === 'chat' ? <Sparkles size={18} /> : page === 'admin' ? <Shield size={18} /> : <SettingsIcon size={18} />}</span>
+            <div>{page === 'chat' ? <h1>{title}</h1> : <strong>{title}</strong>}
+              {page === 'chat' && !compact && <p>Операции по счёту в чате</p>}</div></div>
           {overview?.stopped && <Status tone="info">ИИ остановлен</Status>}
-          <span className="mobile-balance">{account ? amount(account.balance) + ' BYN' : ''}</span>
-        </div>
+          {compact && !isAdmin && account && <button type="button" className="mobile-balance"
+            aria-label="Открыть остаток по счёту" onClick={() => setDetailsOpen(true)}>{money(account.balance)}</button>}
+        </header>
         {retry && <button type="button" className="button secondary retry-button" onClick={() => void run(retry)}>Повторить запрос</button>}
         {page === 'chat' && <Chat messages={messages} error={error} busy={busy} stopped={!!overview?.stopped}
           state={state} conversationId={chatId} send={send} act={act} />}
@@ -292,29 +273,16 @@ export function App() {
           <section className="admin-card">
             <h2>Тип расчёта налога</h2>
             <p>Выберите формулу, которая будет показана в ответе за квартал.</p>
-            <div className="admin-buttons tax-options" role="group" aria-label="Тип расчёта налога">
-              {([['demo_income', 'С выручки · 6%'], ['demo_profit', 'С прибыли · 12%']] as const)
-                .map(([value, label]) => <button type="button" className="button secondary" disabled={busy} key={value}
-                  aria-pressed={overview?.tax_mode === value} onClick={() => changeTax(value)}>{label}</button>)}
-            </div>
+            <CustomSelect<TaxMode> className="tax-select mt-3" label="Тип расчёта налога" options={taxOptions}
+              value={overview?.tax_mode || 'demo_income'} disabled={busy} onChange={changeTax} />
           </section>
           <Rules rules={rules} busy={busy} create={createRule} update={updateRule} open={(id) => void run(() => openChat(id))} />
         </section>}
       </main>
-      {isAdmin && <Trace open={trace} rows={traceRow} model={model} loading={busy} close={() => setTrace(false)}
-        refresh={() => session && void run(() => refresh(session))} />}
-      {!(isAdmin && trace) && <aside className="rail account-rail" aria-label="Сведения о счёте">
-        <div className="rail-heading"><div><Wallet size={19} /><h2>Бизнес-счёт</h2></div></div>
-        <div className="account-card">
-          <div className="account-card-heading"><span className="account-icon"><CreditCard size={19} /></span><span>Расчётный счёт</span></div>
-          <p>Доступный остаток</p>
-          <div className="balance">{account ? amount(account.balance) : '—'} <small>BYN</small></div>
-          {account && <div className="account-number" title={bankAccount(account.iban)}>•••• {account.iban.slice(-4)}</div>}
-        </div>
-        <button type="button" className="rail-link" disabled={busy} onClick={() => send('Покажи выписку за неделю')}>
-          <Activity size={17} /><span>Последние операции</span><ChevronRight size={17} />
-        </button>
-      </aside>}
+      {compact ? <MobileSheet open={detailsOpen} label={isAdmin ? 'Трассировка' : 'Сведения о счёте'}
+        close={() => setDetailsOpen(false)}>{details}</MobileSheet>
+        : <aside className={'rail ' + (isAdmin ? 'trace-desktop' : 'account-rail')}
+          aria-label={isAdmin ? 'Трассировка' : 'Сведения о счёте'}>{details}</aside>}
     </div>
   </div>;
 }

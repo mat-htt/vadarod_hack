@@ -1,7 +1,7 @@
 import { CalendarClock, Check, Pause, Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { money } from './api';
-import { Status } from './Chat';
+import { CustomSelect, Status } from './Ui';
 
 export interface RuleDraft {
   recipient: string; purpose: string; amount: string; interval: 'weekly' | 'monthly'; start_date: string;
@@ -57,11 +57,9 @@ export function Rules({ rules, busy, create, update, open }: {
       <label>Назначение<input name="purpose" placeholder="Оплата услуг" maxLength={240} required /></label>
       <label>Дата первого запуска<input name="date" defaultValue={localDate()} placeholder="ГГГГ-ММ-ДД"
         pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" maxLength={10} required /></label>
-      <div className="admin-buttons tax-options" role="group" aria-label="Периодичность">
-        {([['weekly', 'Раз в неделю'], ['monthly', 'Раз в месяц']] as const).map(([value, name]) =>
-          <button type="button" className="button secondary" key={value} aria-pressed={interval === value}
-            onClick={() => setInterval(value)}>{name}</button>)}
-      </div>
+      <CustomSelect<RuleDraft['interval']> label="Периодичность" value={interval} onChange={setInterval} options={[
+        { value: 'weekly', label: 'Раз в неделю' }, { value: 'monthly', label: 'Раз в месяц' },
+      ]} />
       <button type="submit" className="button primary" disabled={busy}>Подготовить правило</button>
       {formError && <div className="chat-alert" role="alert"><Status tone="error" />{formError}</div>}
     </form>}
@@ -71,7 +69,7 @@ export function Rules({ rules, busy, create, update, open }: {
         <div><strong>{rule.name} · {money(rule.amount)}</strong>
           <small>{rule.purpose} · {rule.interval === 'weekly' ? 'еженедельно' : 'ежемесячно'} · {rule.next_date}</small></div>
         <div className="recurring-actions">
-          <Status tone={rule.state === 'active' ? 'success' : 'info'}>
+          <Status tone={rule.state === 'active' ? 'done' : 'info'}>
             {rule.state === 'active' ? 'Активно' : rule.state === 'pending' ? 'Ожидает подтверждения' : 'Приостановлено'}
           </Status>
           {rule.last_conversation && <button className="button secondary" type="button" disabled={busy}

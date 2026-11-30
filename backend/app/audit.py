@@ -28,12 +28,14 @@ class Audit:
         self.key, self.role, self.model = key, role, model
         self.usage = {}
 
-    def step(self, state, tool, arguments, result, decision, *, outcome="ok"):
+    def step(self, state, tool, arguments, result, decision, *, outcome="ok", duration_ms=None):
         entry = {
             "timestamp": now(), "conversation_id": self.conversation_id, "role": self.role,
             "state": state, "tool": tool, "arguments": redact(arguments), "result": redact(result),
             "outcome": outcome, "decision": decision, "model_name": self.model, "prompt_version": VERSION,
             "token_usage": self.usage, "idempotency_key": self.key,
         }
+        if duration_ms is not None:
+            entry["duration_ms"] = duration_ms
         self.conn.execute("INSERT INTO audit_events(conversation_id,payload) VALUES (?,?)",
                           (self.conversation_id, json_data(entry)))

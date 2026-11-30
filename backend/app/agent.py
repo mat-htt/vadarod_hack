@@ -1,6 +1,7 @@
 import json
 import re
 from decimal import Decimal, InvalidOperation
+from time import perf_counter
 from uuid import uuid4
 
 from pydantic import ValidationError
@@ -50,8 +51,8 @@ def owned_conversation(conn, role, conversation_id):
 
 def history(conn, role, conversation_id):
     row = owned_conversation(conn, role, conversation_id)
-    messages = [dict(speaker=item["speaker"], **json.loads(item["content"])) for item in conn.execute(
-        "SELECT speaker,content FROM messages WHERE conversation_id=? ORDER BY id", (conversation_id,),
+    messages = [{**json.loads(item["content"]), "speaker": item["speaker"], "created_at": item["created"]} for item in conn.execute(
+        "SELECT speaker,content,created FROM messages WHERE conversation_id=? ORDER BY id", (conversation_id,),
     )]
     return {"conversation_id": conversation_id, "state": row["state"], "messages": messages}
 
@@ -90,25 +91,30 @@ class Agent:
 
     def tool(self, name, request, fn, decision):
         arguments = request.model_dump(mode="json") if request else {}
+        started = perf_counter()
         try:
             result = fn(request) if request else fn()
         except BankError as error:
-            self.audit.step(self.state, name, arguments, error.payload(), decision, outcome="error")
+            self.audit.step(self.state, name, arguments, error.payload(), decision, outcome="error",
+                            duration_ms=round((perf_counter() - started) * 1000, 3))
             raise
-        self.audit.step(self.state, name, arguments, result, decision)
+        self.audit.step(self.state, name, arguments, result, decision,
+                        duration_ms=round((perf_counter() - started) * 1000, 3))
         return result
 
     def save(self, speaker, content):
+        created = now()
         self.conn.execute("INSERT INTO messages(conversation_id,speaker,content,created) VALUES (?,?,?,?)",
-                          (self.id, speaker, json_data(content), now()))
+                          (self.id, speaker, json_data(content), created))
+        return created
 
     def reply(self, reply, user_message=None):
-        if user_message:
-            self.save("user", message(user_message))
-        self.save("assistant", reply)
+        user_timestamp = self.save("user", message(user_message)) if user_message else None
+        timestamp = self.save("assistant", reply)
         self.conn.execute("UPDATE conversations SET state=?,pending=?,updated=? WHERE id=?",
                           (self.state, json_data(self.pending), now(), self.id))
-        return {"conversation_id": self.id, "state": self.state, "reply": reply}
+        return {"conversation_id": self.id, "state": self.state,
+                "reply": {**reply, "created_at": timestamp}, "user_timestamp": user_timestamp}
 
     def error_reply(self, error):
         self.audit.step(self.state, "error", {}, error.payload(), "Сообщить пользователю об ошибке", outcome="error")
@@ -168,10 +174,12 @@ class Agent:
         self.transition("intent", "Распознать запрос пользователя")
         self.pending = {}
         paused = stopped(self.conn)
+        started = perf_counter()
         inference = (MockProvider() if paused else self.provider).interpret(text)
         self.audit.model, self.audit.usage = inference.model, inference.token_usage
         plan = inference.plan
-        self.audit.step("intent", "submit_intent", {}, plan.model_dump(mode="json"), "Выбрать банковский сценарий")
+        self.audit.step("intent", "submit_intent", {}, plan.model_dump(mode="json"), "Выбрать банковский сценарий",
+                        duration_ms=round((perf_counter() - started) * 1000, 3))
         if plan.intent == "payment":
             if paused:
                 raise BankError("AI_STOPPED", "ИИ остановлен. Создание черновиков приостановлено.")

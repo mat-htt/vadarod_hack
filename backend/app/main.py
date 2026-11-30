@@ -17,7 +17,7 @@ from .agent import Agent, history, owned_conversation, stopped, tax_mode
 from .audit import Audit
 from .bank import Bank, digest
 from .config import Settings
-from .contracts import ActionRequest, BankError, ChatRequest, Identifier, LoginRequest, StopRequest, Write
+from .contracts import ActionRequest, BankError, ChatRequest, Identifier, LoginRequest, StopRequest, TransactionsRequest, Write
 from .providers import create_provider
 from .recurring import RuleAction, RuleRequest, create_rule, prepare_due, rules, update_rule
 from .store import Store, json_data, now
@@ -179,7 +179,10 @@ def create_app(settings: Settings | None = None, provider=None):
     def overview(role: Annotated[str, Depends(session)]):
         with store.connection() as conn:
             bank = Bank(conn, role, "")
-            return {"accounts": bank.get_accounts(), "stopped": stopped(conn), "tax_mode": tax_mode(conn)}
+            accounts = bank.get_accounts()
+            last_operations = bank.get_recent_transactions(TransactionsRequest(account_id=accounts[0]["id"], limit=4)) if accounts else []
+            return {"accounts": accounts, "recent_transactions": last_operations,
+                    "stopped": stopped(conn), "tax_mode": tax_mode(conn)}
 
     @app.put("/settings/tax")
     def update_tax(body: TaxRequest, role: Annotated[str, Depends(session)]):

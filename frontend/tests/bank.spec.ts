@@ -16,12 +16,20 @@ async function send(page: Page, text: string) {
 
 async function role(page: Page, name: string) {
   await page.getByRole('button', { name: 'Переключить роль' }).click();
-  await page.getByRole('button', { name, exact: true }).click();
+  await page.getByRole('option', { name, exact: true }).click();
   await expect(page.getByRole('button', { name: 'Переключить роль' })).toHaveText(name);
 }
 
-test('баланс, выписка и крупнейшие плательщики', async ({ page }) => {
+test('баланс, выписка и крупнейшие плательщики', async ({ page }, testInfo) => {
   await open(page);
+  const rail = page.getByRole('complementary', { name: 'Сведения о счёте' });
+  await expect(rail.getByRole('list', { name: 'Недавние операции по счёту' }).getByRole('listitem')).toHaveCount(4);
+  await expect(page.locator('.sidebar')).toHaveCSS('width', '250px');
+  await expect(rail).toHaveCSS('width', '350px');
+  await expect(page.locator('.app-shell')).toHaveCSS('color-scheme', 'dark');
+  expect(await (await page.request.get('/api/health')).json()).toEqual({ status: 'ok' });
+  await expect.poll(() => page.locator('.composer-mascot').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await page.screenshot({ path: testInfo.outputPath('desktop-welcome.png'), animations: 'disabled' });
   await page.getByRole('button', { name: 'Проверить баланс' }).click();
   await expect(page.getByText('На основном расчётном счёте доступно')).toBeVisible();
   await send(page, 'Покажи выписку за неделю');
@@ -37,22 +45,34 @@ test('выбор из однофамильцев, смена ролей и яв�
   await page.getByRole('button', { name: /ИП Сидоров Александр/ }).click();
   await expect(page.getByRole('button', { name: 'Подтвердить', exact: true })).toBeVisible();
   await role(page, 'Администратор');
-  await page.getByRole('button', { name: 'Открыть трассировку' }).click();
   await expect(page.getByRole('complementary', { name: 'Трассировка' })).toContainText('search_counterparty');
   await role(page, 'Предприниматель');
   await expect(page.getByRole('button', { name: 'Администрирование' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Подтвердить', exact: true }).click();
   await expect(page.getByText('Платёж выполнен.')).toBeVisible();
-  await expect(page.getByText('Проведено', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Карточка платежа' }).last().getByText('Проведено', { exact: true })).toBeVisible();
 });
 
-test('пакет с минимальным остатком, нехватка средств и отказ банка', async ({ page }) => {
+test('пакет с минимальным остатком, нехватка средств и отказ банка', async ({ page }, testInfo) => {
   await open(page);
   await page.getByRole('button', { name: 'Оплатить пакет' }).click();
-  await expect(page.getByText('Минимальный остаток')).toBeVisible();
-  await expect(page.getByText(/9.000,00/)).toBeVisible();
+  const batch = page.getByRole('region', { name: 'Карточка пакета' });
+  await expect(batch.getByText('Минимальный остаток')).toBeVisible();
+  await expect(batch.getByText(/9.000,00/)).toBeVisible();
+  const steps = batch.getByRole('list', { name: 'Шаги операции' });
+  await expect(steps.getByRole('listitem')).toHaveCount(4);
+  await expect(steps.locator('.step-done')).toHaveCount(2);
+  await expect(steps.locator('.step-pending')).toHaveCount(2);
+  const rail = page.getByRole('complementary', { name: 'Сведения о счёте' });
+  await expect(rail.getByRole('heading', { name: 'Детали операции' })).toBeVisible();
+  await expect(rail.getByRole('heading', { name: 'Объяснение' })).toBeVisible();
+  await batch.getByText('Реквизиты и суммы').click();
+  await expect(batch.getByText(/УНП [0-9]/).first()).toBeVisible();
+  await batch.getByText('Реквизиты и суммы').click();
+  await page.screenshot({ path: testInfo.outputPath('desktop-action.png'), animations: 'disabled' });
   await page.getByRole('button', { name: 'Подтвердить', exact: true }).click();
   await expect(page.getByText('Пакет выполнен.')).toBeVisible();
+  await expect(batch.last().locator('.step-done')).toHaveCount(4);
   await newChat(page);
   await send(page, 'Оплати ООО Вектор 20 000 рублей');
   await expect(page.getByText('Для платежа не хватает')).toBeVisible();
@@ -87,22 +107,38 @@ test('аналитика и доступные состояния без зел�
   await page.getByRole('button', { name: 'Примеры запросов' }).click();
   await page.getByRole('button', { name: 'Расходы по категориям' }).click();
   await expect(page.locator('.chart-track')).not.toHaveCount(0);
+  await expect(page.locator('.chart-track > span').first()).toHaveCSS('background-color', 'rgb(216, 9, 87)');
   await role(page, 'Администратор');
   await page.getByRole('button', { name: 'Администрирование' }).click();
   await expect(page.getByRole('heading', { name: 'Журнал аудита' })).toBeVisible();
-  await page.getByRole('button', { name: 'Открыть трассировку' }).click();
-  await page.locator('.trace-desktop summary').first().click();
-  await expect(page.locator('.trace-desktop').getByText('Аргументы', { exact: true }).first()).toBeVisible();
-  await expect(page.locator('.status-success').first()).toHaveCSS('color', 'rgb(68, 68, 68)');
+  const trace = page.getByRole('complementary', { name: 'Трассировка' });
+  const timedCall = trace.locator('summary').filter({ hasText: 'get_recent_transactions' }).first();
+  await expect(timedCall).toContainText('мс');
+  await timedCall.click();
+  await expect(trace.locator('details[open]').getByRole('heading', { name: 'Аргументы', exact: true })).toBeVisible();
+  await expect(trace.locator('.status-done').first()).toHaveCSS('color', 'rgb(255, 121, 172)');
+  const switcher = page.getByRole('switch', { name: 'Работа ассистента' });
+  await expect(switcher).toBeChecked();
+  await switcher.click();
+  await expect(switcher).not.toBeChecked();
+  await switcher.click();
+  await expect(switcher).toBeChecked();
   await page.screenshot({ path: testInfo.outputPath('admin.png'), animations: 'disabled' });
   const denied = await page.evaluate(() => {
     const properties = ['color', 'backgroundColor', 'borderTopColor', 'outlineColor', 'fill', 'stroke',
       'accentColor', 'backgroundImage', 'boxShadow', 'textShadow', 'scrollbarColor'];
-    const green = (str: string) => Array.from(str.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g))
-      .some(([, red, green, blue]) => Number(green) > Number(red) + 5 && Number(green) > Number(blue) + 5);
+    const forbiddenHue = (str: string) => Array.from(str.matchAll(/rgba?\((\d+),\s*(\d+),\s*(\d+)/g))
+      .some(([, r, g, b]) => {
+        const [red, green, blue] = [Number(r), Number(g), Number(b)];
+        const high = Math.max(red, green, blue);
+        const delta = high - Math.min(red, green, blue);
+        if (delta < 10) return false;
+        const hue = 60 * (high === red ? (green - blue) / delta : high === green ? (blue - red) / delta + 2 : (red - green) / delta + 4);
+        return hue >= 59 && hue <= 192;
+      });
     return Array.from(document.querySelectorAll('body *')).flatMap((element) => {
       const styles = getComputedStyle(element);
-      return properties.filter((property) => green(styles[property as keyof CSSStyleDeclaration] as string))
+      return properties.filter((property) => forbiddenHue(styles[property as keyof CSSStyleDeclaration] as string))
         .map((property) => [element.tagName, property]);
     });
   });
@@ -127,22 +163,69 @@ test('правило с расписанием требует подтвержд
   await expect(page.locator('.balance')).toHaveText(prior);
 });
 
-test('на ширине 375 пикселей trace открывается нижней панелью', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 375, height: 812 });
+test('кастомный выбор налога реагирует на клавиатуру и видимый фокус', async ({ page }) => {
   await open(page);
-  await page.screenshot({ path: testInfo.outputPath('mobile.png'), animations: 'disabled' });
-  await send(page, 'Оплати ООО Вектор 100 рублей');
-  await expect(page.getByRole('region', { name: 'Карточка платежа' })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
-  await page.screenshot({ path: testInfo.outputPath('mobile-payment.png'), animations: 'disabled' });
-  await role(page, 'Администратор');
-  await page.getByRole('button', { name: 'Открыть трассировку' }).click();
-  const sheet = page.getByRole('dialog', { name: 'Трассировка' });
-  await expect(sheet).toBeVisible();
-  const bounds = await sheet.boundingBox();
-  expect(bounds && Math.round(bounds.y + bounds.height)).toBe(812);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
-  await page.screenshot({ path: testInfo.outputPath('mobile-trace.png'), animations: 'disabled' });
-  await page.keyboard.press('Escape');
-  await expect(sheet).not.toBeVisible();
+  const quick = page.getByRole('button', { name: 'Проверить баланс' });
+  await quick.hover();
+  await expect(quick).toHaveCSS('background-color', 'rgb(50, 37, 43)');
+  await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+  const settings = page.getByRole('button', { name: 'Тип расчёта налога' });
+  await settings.focus();
+  await settings.press('ArrowDown');
+  const option = page.getByRole('option', { name: /С прибыли/ });
+  await expect(option).toBeVisible();
+  await page.keyboard.press('End');
+  await expect(option).toBeFocused();
+  await expect(option).toHaveCSS('outline-color', 'rgb(255, 121, 172)');
+  await page.keyboard.press('Enter');
+  await expect(settings).toHaveText(/С прибыли/);
 });
+
+for (const [width, height] of [[375, 812], [390, 844], [768, 1024]]) {
+  test('мобильная сетка, ввод и панели при ширине ' + width, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await open(page);
+    await expect(page.getByRole('navigation', { name: 'Рабочее пространство' })).toHaveCount(0);
+    await expect(page.locator('.main-panel')).toHaveCSS('width', width + 'px');
+    await page.screenshot({ path: testInfo.outputPath('mobile-welcome.png'), animations: 'disabled' });
+    await page.getByRole('button', { name: 'Меню', exact: true }).click();
+    const nav = page.getByRole('dialog', { name: 'Рабочее пространство' });
+    await expect(nav.getByRole('button', { name: 'Новый диалог' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(nav).not.toBeVisible();
+    await send(page, 'Оплати ООО Вектор 100 рублей');
+    const payment = page.getByRole('region', { name: 'Карточка платежа' });
+    await expect(payment.getByRole('heading', { name: 'Цепочка действий' })).toBeVisible();
+    const mascot = await page.locator('.composer-mascot').boundingBox();
+    const composer = await page.locator('.composer').boundingBox();
+    expect(mascot && composer && Math.round(composer.x + composer.width) <= Math.round(mascot.x)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({ path: testInfo.outputPath('mobile-action.png'), animations: 'disabled' });
+    const detailTrigger = page.getByRole('button', { name: 'Открыть бизнес-счёт' });
+    await detailTrigger.click();
+    const account = page.getByRole('dialog', { name: 'Сведения о счёте' });
+    await expect(account.getByRole('heading', { name: 'Детали операции' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(account).not.toBeVisible();
+    await expect(detailTrigger).toBeFocused();
+    if (width === 390) {
+      await page.getByRole('textbox', { name: 'Сообщение ассистенту' }).focus();
+      await page.setViewportSize({ width, height: 480 });
+      await expect.poll(async () => {
+        const box = await page.locator('.composer').boundingBox();
+        return box ? box.y + box.height <= 480 : false;
+      }).toBe(true);
+      await page.setViewportSize({ width, height });
+    }
+    await role(page, 'Администратор');
+    await page.getByRole('button', { name: 'Открыть трассировку' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Трассировка' });
+    await expect(sheet).toBeVisible();
+    const bounds = await sheet.boundingBox();
+    expect(bounds && Math.round(bounds.y + bounds.height)).toBe(height);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({ path: testInfo.outputPath('mobile-trace.png'), animations: 'disabled' });
+    await page.keyboard.press('Escape');
+    await expect(sheet).not.toBeVisible();
+  });
+}

@@ -1,18 +1,20 @@
 import {
-  AlertCircle, ArrowDownLeft, ArrowUpRight, BadgeInfo, BarChart3, Check, ChevronRight, CircleHelp,
-  CornerDownLeft, Layers3, List, ReceiptText, Send, Sparkles, Wallet,
+  BadgeInfo, BarChart3, ChevronRight, CornerDownLeft, Layers3, List, ReceiptText, Send, Sparkles, Wallet,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import { bankAccount, money, operationTime, type Action, type Message, type Reply, type Tone } from './api';
+import { ActionCard } from './ActionCard';
+import { TransactionList } from './TransactionList';
+import { BrandMark, Status } from './Ui';
+import { bankAccount, clockTime, money, type Action, type Message } from './api';
 
-const QUICK_ACTIONS = [
-  { label: 'Проверить баланс', description: 'Остаток на расчётном счёте', icon: Wallet, prompt: 'Сколько на расчётном счёте?' },
+const quickActions = [
+  { label: 'Проверить баланс', description: 'Доступный остаток', icon: Wallet, prompt: 'Сколько на расчётном счёте?' },
   { label: 'Выписка за неделю', description: 'Поступления и списания', icon: List, prompt: 'Покажи выписку за неделю' },
-  { label: 'Оплатить контрагенту', description: 'Найти получателя и создать черновик', icon: ReceiptText, prompt: 'Оплати аренду 1 200 рублей ИП Сидоров' },
-  { label: 'Оплатить пакет', description: 'Несколько платежей с условием остатка', icon: Layers3, prompt: 'Оплати ООО Вектор 850 рублей; ООО Орбита 450 рублей, чтобы осталось не меньше 9 000 рублей' },
+  { label: 'Оплатить контрагенту', description: 'Черновик платежа', icon: ReceiptText, prompt: 'Оплати аренду 1 200 рублей ИП Сидоров' },
+  { label: 'Оплатить пакет', description: 'Платежи с условием остатка', icon: Layers3, prompt: 'Оплати ООО Вектор 850 рублей; ООО Орбита 450 рублей, чтобы осталось не меньше 9 000 рублей' },
 ];
 
-const OTHER_REQUESTS = [
+const otherRequests = [
   ['Крупнейшие плательщики', 'Кто больше всех платит за неделю?'],
   ['Расходы по категориям', 'Покажи расходы по категориям'],
   ['Налоги за квартал', 'Рассчитай налоги за квартал'],
@@ -21,102 +23,86 @@ const OTHER_REQUESTS = [
   ['Платёж через ЕРИП', 'Оплати через ЕРИП 85 рублей'],
 ];
 
-export function Status({ tone, children }: { tone: Tone; children?: string }) {
-  const icon = { success: Check, error: AlertCircle, info: BadgeInfo }[tone];
-  const Icon = icon;
-  return <span className={'status status-' + tone}><Icon size={15} />{children || {
-    success: 'Выполнено', error: 'Ошибка', info: 'Информация',
-  }[tone]}</span>;
-}
-
 interface ChatProps {
   messages: Message[]; busy: boolean; error: string; stopped: boolean; state: string;
   conversationId?: string; send: (text: string) => void; act: (action: Action, target: string) => void;
 }
 
-function ReplyContent({ reply, current, state, busy, stopped, act, conversationId }: {
-  reply: Reply; current: boolean; state: string; busy: boolean; stopped: boolean;
-  act: ChatProps['act']; conversationId?: string;
+function ChatMessage({ item, current, state, busy, stopped, act, conversationId }: {
+  item: Message; current: boolean; state: string; busy: boolean; stopped: boolean; conversationId?: string; act: ChatProps['act'];
 }) {
-  const payment = reply.payment;
-  const maximum = Math.max(...(reply.chart || []).map((item) => item.amount), 1);
-  return <>
-    {reply.status && <Status tone={reply.status} />}
-    <p className="reply-text">{reply.text}</p>
-    {reply.account && <dl className="inline-account">
-      <div><dt>{reply.account.name}</dt><dd>{bankAccount(reply.account.iban)}</dd></div>
-      <strong>{money(reply.account.balance)}</strong>
-    </dl>}
-    {!!reply.transactions?.length && <ul className="financial-list" aria-label="Операции">
-      {reply.transactions.map((tx) => <li key={tx.id}>
-        <span className="tx-icon">{tx.amount > 0 ? <ArrowDownLeft size={17} /> : <ArrowUpRight size={17} />}</span>
-        <span><strong>{tx.name}</strong><small>{tx.purpose} · {operationTime(tx.date)}</small></span>
-        <strong className="money">{tx.amount > 0 ? '+' : '−'}{money(Math.abs(tx.amount))}</strong>
-      </li>)}
-    </ul>}
-    {!!reply.ranking?.length && <ol className="financial-list" aria-label="Крупнейшие плательщики">
-      {reply.ranking.map((row, index) => <li key={row.name}>
-        <span className="tx-icon">{index + 1}</span><strong>{row.name}</strong><strong className="money">{money(row.amount)}</strong>
-      </li>)}
-    </ol>}
-    {!!reply.chart && <div className="chart">
-      {reply.chart.length === 0 && <p>Расходов за период нет.</p>}
-      {reply.chart.map((row) => <div key={row.name} className="chart-row">
-        <div><strong>{row.name}</strong><span>{money(row.amount)}</span></div>
-        <div className="chart-track" aria-hidden="true"><span style={{ '--portion': (row.amount / maximum * 100) + '%' } as CSSProperties} /></div>
-      </div>)}
-    </div>}
-    {reply.calculation && <section className="calculation">
-      <BarChart3 size={18} /><h4>{reply.calculation.label}</h4>
-      <p>{reply.calculation.formula} = <strong>{money(reply.calculation.amount)}</strong></p>
-      <small>{reply.calculation.note}</small>
-    </section>}
-    {!!reply.choices?.length && <div className="choices">
-      {reply.choices.map((choice, index) => <button type="button" className="choice" key={choice.id}
-        disabled={busy || stopped || !current || state !== 'gather'} onClick={() => act('select', choice.id)}>
-        <span className="tx-icon">{index + 1}</span>
-        <span><strong>{choice.name}</strong><small>УНП {choice.unp} · {bankAccount(choice.iban)}</small></span>
-        <ChevronRight size={18} />
-      </button>)}
-    </div>}
-    {reply.cancel && current && conversationId && state === 'gather' &&
-      <button type="button" className="button secondary mt-3" disabled={busy} onClick={() => act('cancel', conversationId)}>Отменить подготовку</button>}
-    {payment && <section className="payment-card" aria-label={payment.items.length > 1 ? 'Карточка пакета' : 'Карточка платежа'}>
-      <div className="payment-title">
-        <div><strong>{payment.items.length > 1 ? 'Пакет платежей' : 'Платёжное поручение'}</strong><small>Расчётный счёт · {payment.items.length > 1 ? payment.items.length + ' получателя' : 'BYN'}</small></div>
-        <Status tone={payment.status === 'executed' ? 'success' : payment.status === 'failed' ? 'error' : 'info'}>
-          {payment.status === 'executed' ? 'Проведено' : payment.status === 'failed' ? 'Отклонено' : 'Черновик'}
-        </Status>
-      </div>
-      <ul className="payment-items">
-        {payment.items.map((item, index) => <li key={index}>
-          <div><strong>{item.name}</strong><small>{item.purpose} · {item.method === 'erip' ? 'ЕРИП' : 'Банковский перевод'}</small>
-            <small>УНП {item.unp} · {bankAccount(item.iban)}</small></div><strong>{money(item.amount)}</strong>
+  const time = item.created_at && <time dateTime={item.created_at}>{clockTime(item.created_at)}</time>;
+  if (item.speaker === 'user') return <div className="message-user"><p>{item.text}</p>{time}</div>;
+  const maximum = Math.max(...(item.chart || []).map((row) => row.amount), 1);
+  return <article className="message-assistant">
+    <div className="reply-avatar"><BrandMark /></div>
+    <div className="reply-content">
+      <div className="message-meta"><span>Vadarod AI</span>{time}</div>
+      {(item.status === 'error' || (item.status === 'success' && !item.payment)) &&
+        <Status tone={item.status === 'error' ? 'error' : 'done'} />}
+      {item.transactions ? <h3 className="reply-title">{item.text}</h3> : <p className="reply-text">{item.text}</p>}
+      {item.account && <dl className="inline-account">
+        <div><dt>{item.account.name}</dt><dd>{bankAccount(item.account.iban)}</dd></div>
+        <strong>{money(item.account.balance)}</strong>
+      </dl>}
+      {!!item.transactions?.length && <TransactionList items={item.transactions} />}
+      {!!item.ranking?.length && <ol className="financial-list" aria-label="Крупнейшие плательщики">
+        {item.ranking.map((row, index) => <li key={row.name}>
+          <span className="tx-icon">{index + 1}</span><strong className="tx-description">{row.name}</strong>
+          <strong className="money">{money(row.amount)}</strong>
         </li>)}
-      </ul>
-      <dl className="payment-totals">
-        <div><dt>Всего к списанию</dt><dd>{money(payment.total)}</dd></div>
-        {payment.reserve > 0 && <div><dt>Минимальный остаток</dt><dd>{money(payment.reserve)}</dd></div>}
-        {payment.status === 'executed' && payment.total_after != null && <div><dt>Остаток после списания</dt><dd>{money(payment.total_after)}</dd></div>}
-        {payment.status === 'draft' && payment.validation && <div><dt>Расчётный остаток</dt><dd>{money(payment.validation.balance_after)}</dd></div>}
-      </dl>
-      {reply.warnings?.map((warning) => <p className="payment-warning" key={warning}><CircleHelp size={16} />{warning}</p>)}
-      {reply.actionable && current && state === 'confirm' && <div className="payment-actions">
-        <button type="button" className="button primary" disabled={busy} onClick={() => act('confirm', payment.id)}>
-          <Check size={16} />{stopped ? 'Подтвердить вручную' : 'Подтвердить'}
-        </button>
-        <button type="button" className="button secondary" disabled={busy} onClick={() => act('decline', payment.id)}>Отказаться</button>
+      </ol>}
+      {item.chart && <div className="chart">
+        {item.chart.length === 0 && <p>Расходов за период нет.</p>}
+        {item.chart.map((row) => <div key={row.name} className="chart-row">
+          <div><strong>{row.name}</strong><span>{money(row.amount)}</span></div>
+          <div className="chart-track" aria-hidden="true"><span style={{ '--portion': (row.amount / maximum * 100) + '%' } as CSSProperties} /></div>
+        </div>)}
       </div>}
-    </section>}
-  </>;
+      {item.calculation && <section className="calculation">
+        <h4><BarChart3 size={17} />{item.calculation.label}</h4>
+        <p>{item.calculation.formula} = <strong>{money(item.calculation.amount)}</strong></p>
+        <small>{item.calculation.note}</small>
+      </section>}
+      {!!item.choices?.length && <div className="choices">
+        {item.choices.map((choice, index) => <button type="button" className="choice" key={choice.id}
+          disabled={busy || stopped || !current || state !== 'gather'} onClick={() => act('select', choice.id)}>
+          <span className="tx-icon">{index + 1}</span>
+          <span><strong>{choice.name}</strong><small>УНП {choice.unp} · {bankAccount(choice.iban)}</small></span>
+          <ChevronRight size={17} />
+        </button>)}
+      </div>}
+      {item.cancel && current && conversationId && state === 'gather' &&
+        <button type="button" className="button secondary mt-3" disabled={busy} onClick={() => act('cancel', conversationId)}>
+          Отменить подготовку
+        </button>}
+      {item.payment && <ActionCard payment={item.payment} warnings={item.warnings}
+        pending={!!item.actionable && current && state === 'confirm'} busy={busy} stopped={stopped} onAction={act} />}
+    </div>
+  </article>;
 }
 
 export function Chat({ messages, busy, error, stopped, state, conversationId, send, act }: ChatProps) {
   const [text, setText] = useState('');
   const [examples, setExamples] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const transcript = useRef<HTMLDivElement>(null);
   const activePayment = messages.findLastIndex((item) => item.actionable);
-  useEffect(() => { end.current?.scrollIntoView?.({ block: 'end' }); }, [messages, busy, error]);
+  useEffect(() => {
+    const area = scroll.current;
+    const items = transcript.current;
+    if (!area || !items) return;
+    if (busy || error) {
+      area.scrollTop = area.scrollHeight;
+      return;
+    }
+    const last = items.lastElementChild;
+    if (last instanceof HTMLElement) {
+      const offset = last.getBoundingClientRect().top - area.getBoundingClientRect().top;
+      area.scrollTop += offset - 14;
+    }
+  }, [messages, busy, error]);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     if (text.trim() && !busy) {
@@ -126,56 +112,53 @@ export function Chat({ messages, busy, error, stopped, state, conversationId, se
     }
   }
   return <section id="chat-panel" className="chat-column" aria-label="Чат с ассистентом">
-    <div className="chat-scroll">
+    <div className="chat-scroll" ref={scroll}>
       {!messages.length && <div className="welcome">
-        <div className="assistant-mark"><Sparkles size={29} strokeWidth={1.7} /></div>
-        <h1>Чем помочь вашему бизнесу?</h1>
-        <p>Проверьте счёт, найдите операции или подготовьте платёж. Ассистент проведёт вас по шагам.</p>
+        <div className="assistant-mark"><BrandMark /></div>
+        <h2>Чем помочь вашему бизнесу?</h2>
+        <p>Запросите выписку или подготовьте платёж, написав ассистенту обычными словами.</p>
         <div className="quick-grid">
-          {QUICK_ACTIONS.map(({ label, description, icon: Icon, prompt }) => <button type="button" key={label}
+          {quickActions.map(({ label, description, icon: Icon, prompt }) => <button type="button" key={label}
             className="quick-card" disabled={busy} onClick={() => send(prompt)}>
-            <span className="quick-icon"><Icon size={19} strokeWidth={1.8} /></span>
+            <span className="quick-icon"><Icon size={20} strokeWidth={1.7} /></span>
             <span><strong>{label}</strong><small>{description}</small></span>
-            <ChevronRight className="quick-chevron" size={17} />
+            <ChevronRight className="quick-chevron" size={16} />
           </button>)}
         </div>
       </div>}
-      {messages.length > 0 && <div className="messages" aria-live="polite">
-        {messages.map((item, index) => item.speaker === 'user'
-          ? <div className="message-user" key={index}><p>{item.text}</p></div>
-          : <article className="message-assistant" key={index}>
-            <div className="reply-icon"><Sparkles size={17} /></div>
-            <div className="reply-content"><ReplyContent reply={item} current={index === (state === 'confirm' ? activePayment : messages.length - 1)}
-              state={state} busy={busy} stopped={stopped} act={act} conversationId={conversationId} /></div>
-          </article>)}
-        {busy && <p className="working" role="status"><span className="spinner" />Ассистент обрабатывает запрос</p>}
+      {messages.length > 0 && <div className="messages" ref={transcript} aria-live="polite">
+        {messages.map((item, index) => <ChatMessage key={index} item={item}
+          current={index === (state === 'confirm' ? activePayment : messages.length - 1)}
+          state={state} busy={busy} stopped={stopped} act={act} conversationId={conversationId} />)}
       </div>}
+      {busy && messages.length > 0 && <p className="working" role="status"><span className="spinner" />Обрабатываю запрос</p>}
       {error && <div className="chat-alert" role="alert"><Status tone="error" />{error}</div>}
-      {messages.length > 0 && <div ref={end} />}
     </div>
-    <div className="composer-wrap">
-      {examples && <div className="examples" id="more-requests">
-        {OTHER_REQUESTS.map(([label, prompt]) => <button type="button" className="button secondary" key={label}
-          disabled={busy} onClick={() => { send(prompt); setExamples(false); }}>{label}</button>)}
-      </div>}
-      <form className="composer" onSubmit={submit}>
-        <label className="sr-only" htmlFor="chat-input">Сообщение ассистенту</label>
-        <textarea id="chat-input" rows={2} maxLength={2000} value={text} placeholder="Напишите, что нужно сделать…"
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              event.currentTarget.form?.requestSubmit();
-            }
-          }} />
-        <div className="composer-controls">
-          <button type="button" className="examples-button" aria-controls={examples ? 'more-requests' : undefined}
-            aria-expanded={examples} onClick={() => setExamples(!examples)}><Sparkles size={15} />Примеры запросов</button>
-          <div><span className="key-hint"><CornerDownLeft size={12} /> Enter</span>
-            <button type="submit" className="send-button" aria-label="Отправить" disabled={busy || !text.trim()}><Send size={18} /></button></div>
-        </div>
-      </form>
-      <p className="composer-note">Демонстрационный банк · Платежи требуют подтверждения</p>
+    <div className="composer-dock">
+      <div className="composer-wrap">
+        {examples && <div className="examples" id="more-requests">
+          {otherRequests.map(([label, prompt]) => <button type="button" className="button secondary" key={label}
+            disabled={busy} onClick={() => { send(prompt); setExamples(false); }}>{label}</button>)}
+        </div>}
+        <form className="composer" onSubmit={submit}>
+          <label className="sr-only" htmlFor="chat-input">Сообщение ассистенту</label>
+          <textarea id="chat-input" rows={1} maxLength={2000} value={text} placeholder="Напишите, что нужно сделать..."
+            onChange={(event) => setText(event.target.value)} onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }} />
+          <div className="composer-controls">
+            <button type="button" className="examples-button" aria-controls={examples ? 'more-requests' : undefined}
+              aria-expanded={examples} onClick={() => setExamples(!examples)}><Sparkles size={15} />Примеры запросов</button>
+            <span className="key-hint" aria-hidden="true"><CornerDownLeft size={13} />Enter</span>
+          </div>
+          <button type="submit" className="send-button" aria-label="Отправить" disabled={busy || !text.trim()}><Send size={18} /></button>
+        </form>
+        <p className="composer-note"><BadgeInfo size={13} /> Списание требует подтверждения</p>
+      </div>
+      <img className="composer-mascot" src="/mascot.webp" alt="" width="162" height="162" />
     </div>
   </section>;
 }
