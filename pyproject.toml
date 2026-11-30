@@ -1,0 +1,9 @@
+[tool.uv.workspace]
+members = ["libs/ipcore", "bank", "agent"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["libs/ipcore/tests", "bank/tests", "agent/tests"]
+addopts = "--import-mode=importlib -q"

@@ -24,7 +24,7 @@
 
 A делает первый коммит в `main`:
 
-- [ ] `CLAUDE.md`, его копия `AGENTS.md` и этот `ROADMAP.md` в корне
+- [x] `CLAUDE.md`, его копия `AGENTS.md` и этот `ROADMAP.md` в корне
 - [ ] `design/mockup.html`
 - [ ] пустые папки `contracts/ bank/ agent/ web/ config/` с `README.md`
 - [ ] `.gitignore` (Python, Node, `.env`, `*.db`), `.env.example`
