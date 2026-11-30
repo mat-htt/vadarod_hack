@@ -12,7 +12,7 @@ from agent.bank_client import BankAPIError
 from agent.events import AuditLog, Events
 from agent.guard.verify import verify_amounts
 from agent.providers.base import DraftInfo, Runtime, Session
-from agent.tools import TOOLS, ToolContext, ToolError, ToolResult
+from agent.tools import TOOL_TITLES, TOOLS, ToolContext, ToolError, ToolResult
 
 ERROR_OPTIONS = {
     "INSUFFICIENT_FUNDS": ["Уменьшить сумму", "Оплатить часть счетов", "Дождаться поступлений и повторить"],
@@ -52,12 +52,14 @@ class Turn:
     def tool(self, name: str, title: str | None = None, **args) -> Steps:
         step_id = self.next_id()
         probe = TOOLS[name]
-        kind = "guard" if name in {"check_counterparties", "plan_invoices", "prepare_payment"} else "api"
-        self.current = (step_id, kind, title or name)
+        kind = "guard" if name in {"check_counterparties", "plan_invoices", "prepare_payment", "fszn_calc"} else "api"
+        title = title or TOOL_TITLES.get(name, name)
+        self.current = (step_id, kind, title)
         result = probe(self.ctx, **args)
         self.current = None
-        yield self.ev.step(step_id, result.kind, title or name, result.summary, result.status,
-                           detail=result.detail, ms=result.ms, checks=[c.to_event() for c in result.checks] or None)
+        detail = f"инструмент агента: {name}" + (f"\n\n{result.detail}" if result.detail else "")
+        yield self.ev.step(step_id, result.kind, title, result.summary, result.status,
+                           detail=detail, ms=result.ms, checks=[c.to_event() for c in result.checks] or None)
         return result
 
     def failed_step(self, summary: str, checks: list[dict] | None = None) -> dict | None:

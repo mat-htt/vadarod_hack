@@ -23,6 +23,20 @@ from agent.tools import ToolContext, ToolError, ToolResult, bar_chart
 
 HISTORY_LIMIT = 6  # последних реплик диалога, которые помнит модель
 
+# Что модель решила сделать — по-русски для панели шагов.
+MODEL_TOOL_TITLES = {
+    "get_account_summary": "узнать баланс и счета",
+    "find_counterparty": "найти получателя",
+    "find_erip_service": "найти услугу в ЕРИП",
+    "fszn_calc": "посчитать взносы в ФСЗН",
+    "get_transactions": "посмотреть выписку",
+    "spend_by_category": "посчитать расходы",
+    "incoming_summary": "посчитать поступления",
+    "plan_invoice_payment": "подобрать счета к оплате",
+    "prepare_payment": "подготовить платёж",
+    "ask_user": "задать уточняющий вопрос",
+}
+
 
 def _fn(name: str, description: str, properties: dict | None = None, required: list[str] | None = None) -> dict:
     return {"type": "function", "function": {
@@ -117,8 +131,10 @@ class LLMAgent:
                 yield from t.error("MODEL_UNAVAILABLE", f"Модель не ответила: {exc}")
                 return
             calls = reply.get("tool_calls") or []
-            names = ", ".join(c["function"]["name"] for c in calls) or "ответ пользователю"
-            yield t.ev.step(t.next_id(), "llm", "Модель решила", names, ms=self.client.last_ms)
+            names = ", ".join(MODEL_TOOL_TITLES.get(c["function"]["name"], c["function"]["name"]) for c in calls)
+            yield t.ev.step(t.next_id(), "llm", "Модель решила", names or "ответить пользователю",
+                            ms=self.client.last_ms,
+                            detail="вызовы: " + ", ".join(c["function"]["name"] for c in calls) if calls else None)
             if not calls:
                 text = (reply.get("content") or "").strip() or "Готово."
                 yield from t.say(text, chart=state.chart)
@@ -172,7 +188,7 @@ class LLMAgent:
         return [{k: s[k] for k in ("id", "code", "name", "account", "to_pay")} for s in res.data]
 
     def _tool_fszn_calc(self, t: Turn, state: _State, year: int | None = None) -> Exec:
-        res = yield from t.tool("fszn_calc", "Расчёт взносов в ФСЗН", year=year)
+        res = yield from t.tool("fszn_calc", year=year)
         return res.data
 
     def _tool_get_transactions(self, t: Turn, state: _State, **filters) -> Exec:
@@ -239,7 +255,7 @@ class LLMAgent:
             state.warnings = checked.data["warnings"]
         keys = ("counterparty_id", "erip_service_id", "amount", "purpose", "invoice_id")
         clean = [{k: i[k] for k in keys if i.get(k)} for i in items]
-        draft = yield from t.tool("prepare_payment", f"prepare_payment ×{len(clean)}" if len(clean) > 1 else None,
+        draft = yield from t.tool("prepare_payment", f"Подготовка {len(clean)} платежей" if len(clean) > 1 else None,
                                   items=clean, min_balance=to_str(state.reserve or 0))
         state.draft = draft
         state.rows = [{

@@ -307,6 +307,21 @@ def incoming_summary(ctx: ToolContext, date_from: str, date_to: str) -> ToolResu
                       detail=detail, ms=ms)
 
 
+# Как шаги называются в панели «Ход агента». Техническое имя остаётся в раскрытом шаге.
+TOOL_TITLES = {
+    "get_balance": "Запрос баланса",
+    "get_invoices": "Неоплаченные счета",
+    "get_transactions": "Выписка по счёту",
+    "find_counterparty": "Поиск получателя",
+    "find_erip": "Поиск услуги в ЕРИП",
+    "check_counterparties": "Проверка получателей",
+    "plan_invoices": "Расчёт и выбор счетов",
+    "prepare_payment": "Подготовка платежа",
+    "spend_by_category": "Расходы по выписке",
+    "incoming_summary": "Поступления по выписке",
+    "fszn_calc": "Расчёт взносов в ФСЗН",
+}
+
 # Реестр: всё, что агент может вызвать. Нет confirm_payment — это проверяется тестом.
 TOOLS: dict[str, Callable[..., ToolResult]] = {
     "get_balance": get_balance,

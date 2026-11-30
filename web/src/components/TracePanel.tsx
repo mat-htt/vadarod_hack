@@ -3,12 +3,12 @@ import type { StepEvent, StepKind, StepStatus } from '../api'
 import { fmtConfidence, fmtMs, plural } from '../format'
 import { card, sectionTitle } from './ui'
 
-const CHIP: Record<StepKind, { label: string; cls: string }> = {
-  router: { label: 'ROUTER', cls: 'bg-[#EFEDFB] text-[#5A4BB8]' },
-  llm: { label: 'LLM', cls: 'bg-[#FBEEF4] text-[#A5456F]' },
-  api: { label: 'API', cls: 'bg-[#EAF2FC] text-[#2D63A6]' },
-  guard: { label: 'GUARD', cls: 'bg-accent-soft text-[#0E7A3D]' },
-  check: { label: 'CHECK', cls: 'bg-[#E9F5F5] text-[#1E6F70]' },
+const CHIP: Record<StepKind, { label: string; hint: string; cls: string }> = {
+  router: { label: 'ЗАПРОС', hint: 'Агент понял, что вы хотите', cls: 'bg-[#EFEDFB] text-[#5A4BB8]' },
+  llm: { label: 'ИИ', hint: 'Решение модели: что сделать дальше', cls: 'bg-[#FBEEF4] text-[#A5456F]' },
+  api: { label: 'БАНК', hint: 'Запрос к банку: данные пришли из банковского API', cls: 'bg-[#EAF2FC] text-[#2D63A6]' },
+  guard: { label: 'ПРОВЕРКА', hint: 'Проверка и расчёт кодом: реквизиты, баланс, лимиты, формулы', cls: 'bg-accent-soft text-[#0E7A3D]' },
+  check: { label: 'СВЕРКА', hint: 'Сверка ответа: все суммы взяты из данных банка', cls: 'bg-[#E9F5F5] text-[#1E6F70]' },
 }
 
 const DOT: Record<StepStatus, string> = {
@@ -100,7 +100,10 @@ export function TracePanel({ steps, busy, highlight }: Props) {
                     onClick={() => setOpen((o) => ({ ...o, [s.step_id]: !isOpen }))}
                   >
                     <span className="flex min-w-0 items-start gap-2 text-[13.5px] font-semibold leading-snug">
-                      <span className={`mt-px shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold tracking-wide ${chip.cls}`}>
+                      <span
+                        title={chip.hint}
+                        className={`mt-px shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-semibold tracking-wide ${chip.cls}`}
+                      >
                         {chip.label}
                       </span>
                       <span className="min-w-0 break-words">{s.title}</span>

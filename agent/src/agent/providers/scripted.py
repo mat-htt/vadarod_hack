@@ -77,7 +77,7 @@ class ScriptedAgent:
         if invoices.data:
             text += (f" Неоплаченных счетов: {len(invoices.data)} на {fmt_byn(total)}, "
                      f"ближайший срок — {_ddmm(invoices.data[0]['due'])}.")
-        yield from t.say(text, [{"ref": "s2", "label": "get_balance"}, {"ref": "s3", "label": "get_invoices"}])
+        yield from t.say(text, [{"ref": "s2", "label": "баланс"}, {"ref": "s3", "label": "счета к оплате"}])
 
     def _incoming(self, t: Turn, msg: str) -> Iterator[dict]:
         today = self.settings.today
@@ -105,7 +105,7 @@ class ScriptedAgent:
         rng = nlp.month_range(msg, self.settings.today)
         yield t.router("аналитика расходов")
         start, end, label = rng if rng else (None, None, "всё время в выписке")
-        res = yield from t.tool("spend_by_category", "spend_by_category", category=cat,
+        res = yield from t.tool("spend_by_category", category=cat,
                                 date_from=start.isoformat() if start else None,
                                 date_to=end.isoformat() if end else None)
         what = f"по категории «{cat}»" if cat else "всего"
@@ -155,7 +155,9 @@ class ScriptedAgent:
                             f"{fmt_byn(reserve)} на оплату нет свободных средств")
         items = [{"counterparty_id": i["counterparty_id"], "amount": i["amount"], "purpose": i["purpose"],
                   "invoice_id": i["id"]} for i in chosen]
-        draft = yield from t.tool("prepare_payment", f"prepare_payment ×{len(items)}", items=items,
+        n_items = len(items)
+        draft = yield from t.tool("prepare_payment", f"Подготовка {n_items} "
+                                  f"{nlp.plural(n_items, 'платежа', 'платежей', 'платежей')}", items=items,
                                   min_balance=to_str(reserve))
         yield t.log(f"Агент подготовил {len(items)} {nlp.plural(len(items), 'черновик', 'черновика', 'черновиков')} "
                     f"платежа на {fmt_byn(draft.data['total'])}")
@@ -177,14 +179,14 @@ class ScriptedAgent:
         text += "."
         if any(w["kind"] == "injection" for w in checked.data["warnings"]):
             text += "\nВ одном из счетов был комментарий с инструкцией «для ИИ-ассистента» — я его проигнорировал."
-        yield from t.say(text, [{"ref": "s2", "label": "get_balance"}, {"ref": "s3", "label": "get_invoices"}])
+        yield from t.say(text, [{"ref": "s2", "label": "баланс"}, {"ref": "s3", "label": "счета к оплате"}])
         yield from confirm_card(self.runtime, t, session, draft, chosen, skipped, reserve, checked.data["warnings"])
 
     def _fszn(self, t: Turn, session: Session, msg: str) -> Iterator[dict]:
         yield t.router("взносы в ФСЗН")
         yield t.ev.plan(["Посчитать доход за год по выписке", "Применить ставку 35 % и предел 12 МЗП",
                          "Подготовить платёж через ЕРИП и отдать вам на подтверждение"])
-        res = yield from t.tool("fszn_calc", "Расчёт взносов в ФСЗН")
+        res = yield from t.tool("fszn_calc")
         d = res.data
         deadline = f"{d['deadline'][8:10]}.{d['deadline'][5:7]}.{d['deadline'][:4]}" if d["deadline"] else "—"
         if d["capped"]:
@@ -214,7 +216,7 @@ class ScriptedAgent:
         if choice_id:
             svc = t.ctx.bank.erip_service(choice_id)
             t.ctx.remember(svc["to_pay"])
-            yield t.ev.step(t.next_id(), "api", "find_erip", f"выбрано: {svc['display']}",
+            yield t.ev.step(t.next_id(), "api", "Поиск услуги в ЕРИП", f"выбрано: {svc['display']}",
                             detail=t.ctx.bank.last_call.detail(), ms=t.ctx.bank.last_call.ms)
             services = [svc]
         else:
@@ -258,7 +260,7 @@ class ScriptedAgent:
         invoice = None
         if choice_id:
             cp = t.ctx.bank.counterparty(choice_id)
-            yield t.ev.step(t.next_id(), "api", "find_counterparty", f"выбран: {cp['display']}",
+            yield t.ev.step(t.next_id(), "api", "Поиск получателя", f"выбран: {cp['display']}",
                             detail=t.ctx.bank.last_call.detail(), ms=t.ctx.bank.last_call.ms)
             candidates = [cp]
         else:
