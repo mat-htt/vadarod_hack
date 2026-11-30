@@ -72,3 +72,11 @@ def test_both_directions_and_categories_present():
     directions = Counter(t.direction for t in data.transactions)
     assert directions["in"] > 50 and directions["out"] > 50
     assert len({t.category for t in data.transactions}) >= 8
+
+
+def test_all_counterparties_are_individual_entrepreneurs():
+    data = generate()
+    assert all(c.name.startswith("ИП ") for c in data.counterparties)
+    printline = data.counterparty("cp_02")
+    assert printline.display == "ИП Лапко Д. Н. «ПринтЛайн»"
+    assert data.counterparty("cp_01").display == "ИП Савчук О. В."

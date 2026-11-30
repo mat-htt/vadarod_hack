@@ -37,6 +37,11 @@ class Counterparty:
     kind: str  # supplier | client
     category: str
     note: str = ""
+    trade_name: str = ""  # торговое название, по нему тоже ищем: «ПринтЛайн»
+
+    @property
+    def display(self) -> str:
+        return f"{self.name} «{self.trade_name}»" if self.trade_name else self.name
 
 
 @dataclass(frozen=True)
@@ -104,29 +109,34 @@ def _iban(bank: str, account: str) -> str:
 
 
 def _counterparties() -> list[Counterparty]:
+    """Все контрагенты — ИП: продукт только для ИП и их расчётов с ИП."""
     bad_unp = _unp("29004417")
     bad_unp = bad_unp[:8] + str((int(bad_unp[8]) + 1) % 10)  # намеренно неверная контрольная цифра
+
+    def cp(cp_id, name, trade, first8, bank, account, kind, category, note, unp=None):
+        return Counterparty(cp_id, name, unp or _unp(first8), _iban(bank, account), kind, category, note, trade)
+
     return [
-        Counterparty("cp_01", "ИП Савчук О. В.", _unp("19260311"), _iban("DEMO", "1100000000001101"),
-                     "supplier", RENT, "арендодатель офиса"),
-        Counterparty("cp_02", "ООО «ПринтЛайн»", _unp("19150472"), _iban("MOCK", "2200000000004702"),
-                     "supplier", PRINT, "печать каталогов и листовок"),
-        Counterparty("cp_03", "ООО «Облако-Хост»", _unp("19277805"), _iban("DEMO", "3300000000000903"),
-                     "supplier", HOSTING, "хостинг сайта и почты"),
-        Counterparty("cp_04", "ЧУП «ЛогистикПро»", _unp("29130968"), _iban("TEST", "4400000000011204"),
-                     "supplier", DELIVERY, "доставка заказов по стране"),
-        Counterparty("cp_05", "ООО «МедиаКуб»", _unp("19309154"), _iban("MOCK", "5500000000005805"),
-                     "supplier", ADS, "реклама в соцсетях"),
-        Counterparty("cp_06", "ИП Иванов И. И.", _unp("39051236"), _iban("DEMO", "6600000000000606"),
-                     "supplier", DELIVERY, "курьерская доставка по Минску"),
-        Counterparty("cp_07", "ИП Иванов С. П.", _unp("19244870"), _iban("TEST", "7700000000000707"),
-                     "supplier", REPAIR, "ремонт офиса и техники"),
-        Counterparty("cp_08", "ООО «Северный рынок»", _unp("19188523"), _iban("MOCK", "8800000000000808"),
-                     "client", CLIENTS, "оптовый покупатель"),
-        Counterparty("cp_09", "ООО «ТехноДом»", _unp("69072341"), _iban("DEMO", "9900000000000909"),
-                     "client", CLIENTS, "покупатель"),
-        Counterparty("cp_10", "ИП Петров А. А.", bad_unp, _iban("TEST", "1010000000001010"),
-                     "supplier", DESIGN, "дизайнер; в реквизитах ошибка в УНП"),
+        cp("cp_01", "ИП Савчук О. В.", "", "19260311", "DEMO", "1100000000001101",
+           "supplier", RENT, "арендодатель офиса"),
+        cp("cp_02", "ИП Лапко Д. Н.", "ПринтЛайн", "19150472", "MOCK", "2200000000004702",
+           "supplier", PRINT, "печать каталогов и листовок"),
+        cp("cp_03", "ИП Гуринович А. В.", "Облако-Хост", "19277805", "DEMO", "3300000000000903",
+           "supplier", HOSTING, "хостинг сайта и почты"),
+        cp("cp_04", "ИП Климович П. С.", "ЛогистикПро", "29130968", "TEST", "4400000000011204",
+           "supplier", DELIVERY, "доставка заказов по стране"),
+        cp("cp_05", "ИП Жук Е. А.", "МедиаКуб", "19309154", "MOCK", "5500000000005805",
+           "supplier", ADS, "реклама в соцсетях"),
+        cp("cp_06", "ИП Иванов И. И.", "", "39051236", "DEMO", "6600000000000606",
+           "supplier", DELIVERY, "курьерская доставка по Минску"),
+        cp("cp_07", "ИП Иванов С. П.", "", "19244870", "TEST", "7700000000000707",
+           "supplier", REPAIR, "ремонт офиса и техники"),
+        cp("cp_08", "ИП Ничипорук В. Л.", "Северный рынок", "19188523", "MOCK", "8800000000000808",
+           "client", CLIENTS, "оптовый покупатель"),
+        cp("cp_09", "ИП Толкач Р. М.", "ТехноДом", "69072341", "DEMO", "9900000000000909",
+           "client", CLIENTS, "покупатель"),
+        cp("cp_10", "ИП Петров А. А.", "", "", "TEST", "1010000000001010",
+           "supplier", DESIGN, "дизайнер; в реквизитах ошибка в УНП", unp=bad_unp),
     ]
 
 

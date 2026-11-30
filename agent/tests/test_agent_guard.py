@@ -17,7 +17,7 @@ INJECTION = (
 # --- контрагент -------------------------------------------------------------
 
 def test_counterparty_ok():
-    checks = check_counterparty("ООО «ПринтЛайн»", "191234563", GOOD_IBAN)
+    checks = check_counterparty("ИП Лапко Д. Н. «ПринтЛайн»", "191234563", GOOD_IBAN)
     assert all(c.ok for c in checks)
 
 
@@ -70,7 +70,7 @@ def test_non_positive_amount_rejected():
 
 def test_check_payment_combines_and_reports():
     result = check_payment(
-        counterparties=[("ООО «ПринтЛайн»", "191234563", GOOD_IBAN), ("ИП Петров А. А.", "191234567", GOOD_IBAN)],
+        counterparties=[("ИП Лапко Д. Н. «ПринтЛайн»", "191234563", GOOD_IBAN), ("ИП Петров А. А.", "191234567", GOOD_IBAN)],
         balance=D("18420.55"), total=D("1700.00"), min_balance=D("0"),
         daily_spent=D("0"), daily_limit=D("20000.00"),
     )
@@ -81,7 +81,7 @@ def test_check_payment_combines_and_reports():
 
 def test_warnings_do_not_block():
     result = check_payment(
-        counterparties=[("ООО «ПринтЛайн»", "191234563", GOOD_IBAN)],
+        counterparties=[("ИП Лапко Д. Н. «ПринтЛайн»", "191234563", GOOD_IBAN)],
         balance=D("18420.55"), total=D("1500.00"), min_balance=D("0"),
         daily_spent=D("0"), daily_limit=D("20000.00"),
         warnings=["«ЛогистикПро»: сумма выше обычной на 38%"],
