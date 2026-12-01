@@ -115,4 +115,4 @@ def test_settings_loaded_from_config():
     s = load_settings()
     assert s.daily_limit == D("20000.00")
     assert s.anomaly_threshold == D("0.25")
-    assert s.today.isoformat() == "2026-11-30"
+    assert s.today.isoformat() == "2026-12-01"

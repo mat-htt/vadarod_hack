@@ -1,0 +1,446 @@
+"""HTTP API агента SOL-6.2 (бизнес-банк + агент-композитор).
+
+Запуск: uv run uvicorn agent.server:create_app --factory --port 8000
+Банк: BANK_URL (по умолчанию http://localhost:8001). Оператор: заголовок X-Operator-Token = OPERATOR_TOKEN.
+
+Сессия — HttpOnly-cookie `sol62_sid` (SameSite=Strict). Клиент банка привязан к сессии на сервере:
+браузер не может прислать чужой client_id в запросе к данным — только сменить сессию через /api/session.
+Подтверждение платежа — только POST /api/payments/confirm (кнопка). В чате «да» денег не двигает.
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import os
+from datetime import date
+
+import httpx
+from fastapi import FastAPI, Header, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
+from ipcore.config import Settings, load_settings
+from pydantic import BaseModel, Field
+
+from agent import nlu
+from agent.composer import STATUS_NAMES, Composer
+from agent.store import AgentStore, mask
+from agent.v1client import BankV1, BankV1Error, OperatorBank, attrs
+
+COOKIE = "sol62_sid"
+LOCALES = {"ru": "ru-BY", "be": "be-BY", "en": "en"}
+VERSION = "sol62-1.0"
+
+
+class SessionBody(BaseModel):
+    client_id: int | None = None
+    locale: str | None = Field(default=None, pattern="^(ru|be|en)$")
+
+
+class ChatBody(BaseModel):
+    conversation_id: str | None = Field(default=None, max_length=40)
+    message: str = Field(default="", max_length=2000)
+    choice_id: str | None = Field(default=None, max_length=120)
+    locale: str | None = Field(default=None, pattern="^(ru|be|en)$")
+
+
+class ConfirmBody(BaseModel):
+    conversation_id: str = Field(max_length=40)
+    document_id: int
+    version: int
+    document_hash: str = Field(default="", max_length=128)
+    locale: str | None = Field(default=None, pattern="^(ru|be|en)$")
+
+
+class RuleBody(BaseModel):
+    action: str = Field(pattern="^(activate|pause|delete)$")
+
+
+class FailBody(BaseModel):
+    status: int = 500
+    count: int = 1
+    path: str | None = None
+
+
+class ProfileBody(BaseModel):
+    profile: str = Field(pattern="^(scripted|ollama|openai_compatible)$")
+    base_url: str | None = Field(default=None, max_length=300)
+    model: str | None = Field(default=None, max_length=120)
+    allow_public: bool = False
+
+
+def _err(status: int, code: str, message: str, **extra) -> JSONResponse:
+    return JSONResponse({"error": {"code": code, "message": message, **extra}}, status_code=status)
+
+
+def create_app(bank_http: httpx.Client | None = None, settings: Settings | None = None,
+               store: AgentStore | None = None) -> FastAPI:
+    settings = settings or load_settings()
+    http = bank_http or httpx.Client(base_url=os.environ.get("BANK_URL", "http://localhost:8001"), timeout=10)
+    store = store or AgentStore()
+    operator_token = os.environ.get("OPERATOR_TOKEN") or ""
+    secure_cookie = os.environ.get("COOKIE_SECURE", "0") == "1"
+
+    def composer() -> Composer:
+        try:
+            parser = nlu.make_parser(store)
+        except (nlu.ModelBlocked, ValueError):
+            parser = None
+        return Composer(http, store, settings, nlu=parser)
+
+    app = FastAPI(title="SOL-6.2 · агент бизнес-банка", version=VERSION, docs_url="/api/docs", openapi_url="/api/openapi.json")
+    app.state.store = store
+
+    @app.exception_handler(RequestValidationError)
+    async def validation(_: Request, exc: RequestValidationError):
+        return _err(422, "INVALID_REQUEST", "Неверный запрос", fields=[".".join(map(str, e["loc"])) for e in exc.errors()][:5])
+
+    @app.exception_handler(BankV1Error)
+    async def bank_error(_: Request, exc: BankV1Error):
+        status = 503 if exc.unavailable else exc.status
+        return _err(status, "BANK_UNAVAILABLE" if exc.unavailable else exc.code, exc.message,
+                    request_id=exc.call.request_id if exc.call else None)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        resp = await call_next(request)
+        resp.headers.setdefault("Cache-Control", "no-store")
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        return resp
+
+    # --- сессия ---------------------------------------------------------------------------
+    def default_client() -> int:
+        try:
+            return int(os.environ.get("DEFAULT_CLIENT_ID", "2000000020"))
+        except ValueError:
+            return 2000000020
+
+    def get_session(request: Request) -> dict | None:
+        return store.session(request.cookies.get(COOKIE))
+
+    def need_session(request: Request) -> dict:
+        s = get_session(request)
+        if not s:
+            raise _NoSession()
+        return s
+
+    class _NoSession(Exception):
+        pass
+
+    @app.exception_handler(_NoSession)
+    async def no_session(_: Request, __: _NoSession):
+        return _err(401, "NO_SESSION", "Сессия не найдена: обновите страницу")
+
+    def bank_for(s: dict) -> BankV1:
+        return BankV1(http, s["client_id"], s["id"])
+
+    def client_ids() -> list[dict]:
+        return OperatorBank(http).clients()
+
+    def set_cookie(resp, sid: str):
+        resp.set_cookie(COOKIE, sid, httponly=True, samesite="strict", secure=secure_cookie, max_age=7 * 24 * 3600, path="/")
+        return resp
+
+    def session_view(s: dict) -> dict:
+        return {"client_id": s["client_id"], "locale": s["locale"], "lang_tag": LOCALES.get(s["locale"], "ru-BY")}
+
+    @app.get("/api/session")
+    def get_session_route(request: Request):
+        s = get_session(request)
+        if s:
+            return session_view(s)
+        sid = store.create_session(default_client(), "ru")
+        return set_cookie(JSONResponse(session_view(store.session(sid))), sid)
+
+    @app.post("/api/session")
+    def post_session(body: SessionBody, request: Request):
+        s = get_session(request)
+        if body.client_id is not None:
+            if body.client_id not in {c["Id"] for c in client_ids()}:
+                return _err(404, "CLIENT_NOT_FOUND", "Нет такого демо-клиента")
+            # смена клиента = новая сессия: чаты, черновики и коды подтверждения прежнего клиента недоступны
+            sid = store.create_session(body.client_id, body.locale or (s["locale"] if s else "ru"))
+            store.log("session", "switch_client", session=sid, client_id=body.client_id)
+            return set_cookie(JSONResponse(session_view(store.session(sid))), sid)
+        if not s:
+            sid = store.create_session(default_client(), body.locale or "ru")
+            return set_cookie(JSONResponse(session_view(store.session(sid))), sid)
+        if body.locale:
+            store.update_session(s["id"], locale=body.locale)
+        return session_view(store.session(s["id"]))
+
+    @app.get("/api/clients")
+    def clients():
+        out = []
+        for c in client_ids():
+            out.append({"id": c["Id"], "name": c.get("name"), "unp": c.get("unp"),
+                        "type": (c.get("type") or {}).get("nameShort"), "accounts": len(c.get("accounts") or [])})
+        return out
+
+    # --- данные для экранов приложения (не через модель) ----------------------------------------
+    @app.get("/api/overview")
+    def overview(request: Request):
+        s = need_session(request)
+        bank = bank_for(s)
+        client = bank.client()
+        accounts = []
+        for iban in client.get("accounts") or []:
+            try:
+                bal = bank.balance(iban)
+            except BankV1Error as exc:
+                if exc.unavailable:
+                    raise
+                bal = {"error": exc.code}
+            accounts.append({"iban": iban, **bal})
+        docs = bank.documents()
+        to_sign = [d for d in docs if d["status"]["id"] in (17000, 17010, 17015)]
+        in_progress = [d for d in docs if d["status"]["id"] == 17020]
+        return {"client": {"id": client["Id"], "name": client.get("name"), "unp": client.get("unp"),
+                           "type": (client.get("type") or {}).get("nameShort"), "bank": (client.get("branch") or {}).get("nameBic"),
+                           "address": (client.get("lawAddress") or {}).get("address", "").strip(),
+                           "chief": (client.get("contacts") or {}).get("chiefName")},
+                "accounts": accounts, "to_sign": [doc_brief(d) for d in to_sign[:10]],
+                "in_progress": [doc_brief(d) for d in in_progress[:10]],
+                "recent": [doc_brief(d) for d in docs[:12]], "today": date.today().isoformat()}
+
+    def doc_brief(d: dict) -> dict:
+        a = attrs(d)
+        return {"id": d["id"], "number": a.get("COMMON_COLUMNS_DOC_NUMBER"), "date": a.get("COMMON_COLUMNS_DOC_DATE"),
+                "amount": a.get("COMMON_COLUMNS_AMOUNT"), "currency": a.get("COMMON_COLUMNS_CURRENCY") or "BYN",
+                "payee": a.get("COMMON_COLUMNS_CONTRAGENT"), "payee_unp": a.get("COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER"),
+                "payee_account": a.get("COMMON_COLUMNS_CONTRAGENT_ACCOUNT"), "purpose": a.get("PAYMENT_PURPOSE"),
+                "account": a.get("COMMON_COLUMNS_CUSTOMER_ACCOUNT"), "status": d["status"], "origin": d.get("origin"),
+                "stage": d.get("stage"), "favorite": d.get("isFavorite"), "version": d.get("version"),
+                "rule_id": d.get("ruleId"), "updated": d.get("updatedAt"), "execute_at": d.get("executeAt")}
+
+    @app.get("/api/documents")
+    def documents(request: Request, statusId: int | None = None, q: str | None = None, dateFrom: str | None = None,
+                  dateTo: str | None = None):
+        s = need_session(request)
+        docs = bank_for(s).documents(statusId=statusId, q=q, dateFrom=dateFrom, dateTo=dateTo)
+        return [doc_brief(d) for d in docs]
+
+    @app.get("/api/documents/{doc_id}")
+    def document(doc_id: int, request: Request):
+        s = need_session(request)
+        d = bank_for(s).document(doc_id)
+        return {**doc_brief(d), "attributes": d.get("attributes"), "history": d.get("history"),
+                "status_names": STATUS_NAMES.get(s["locale"], STATUS_NAMES["ru"])}
+
+    @app.post("/api/documents/{doc_id}/revoke")
+    def revoke(doc_id: int, request: Request):
+        s = need_session(request)
+        d = bank_for(s).revoke(doc_id)
+        store.log("user", "revoke_document", session=s["id"], client_id=s["client_id"], data={"document": doc_id})
+        return doc_brief(d)
+
+    @app.get("/api/statement")
+    def statement(request: Request, account: str, dateFrom: str | None = None, dateTo: str | None = None):
+        s = need_session(request)
+        return bank_for(s).statement(account, dateFrom, dateTo)
+
+    @app.get("/api/counterparties")
+    def counterparties(request: Request, name: str | None = None):
+        s = need_session(request)
+        return bank_for(s).counterparties(name=name)
+
+    @app.get("/api/rules")
+    def rules(request: Request):
+        s = need_session(request)
+        return bank_for(s).rules()
+
+    @app.post("/api/rules/{rule_id}")
+    def rule_action(rule_id: str, body: RuleBody, request: Request):
+        """Включение правила — тоже явное действие пользователя кнопкой."""
+        s = need_session(request)
+        result = bank_for(s).rule_action(rule_id, body.action)
+        store.log("user", f"rule_{body.action}", session=s["id"], client_id=s["client_id"], data={"rule": rule_id})
+        return result
+
+    # --- чаты ---------------------------------------------------------------------------------
+    @app.get("/api/conversations")
+    def conversations(request: Request):
+        s = need_session(request)
+        return store.conversations(s["id"], s["client_id"])
+
+    @app.post("/api/conversations")
+    def new_conversation(request: Request):
+        s = need_session(request)
+        return store.create_conversation(s["id"], s["client_id"])
+
+    @app.get("/api/conversations/{conv_id}")
+    def get_conversation(conv_id: str, request: Request):
+        s = need_session(request)
+        conv = store.conversation(conv_id, s["id"])
+        if not conv:
+            return _err(404, "NOT_FOUND", "Чат не найден")
+        composer().expire_sweep(s, conv, s["locale"])
+        conv = store.conversation(conv_id, s["id"])
+        return {"id": conv["id"], "title": conv["title"], "state": conv["state"], "events": store.events(conv_id)}
+
+    @app.get("/api/explanations/{run_id}")
+    def explanation(run_id: str, request: Request):
+        s = need_session(request)
+        exp = store.run_explanation(run_id)
+        if not exp:
+            return _err(404, "NOT_FOUND", "Объяснение не найдено")
+        rows = store._q("SELECT c.session_id FROM runs r JOIN conversations c ON c.id = r.conv_id WHERE r.id = ?", (run_id,))
+        if not rows or rows[0]["session_id"] != s["id"]:
+            return _err(404, "NOT_FOUND", "Объяснение не найдено")
+        return exp
+
+    @app.post("/api/chat")
+    def chat(body: ChatBody, request: Request):
+        s = need_session(request)
+        locale = body.locale or s["locale"]
+        if body.locale and body.locale != s["locale"]:
+            store.update_session(s["id"], locale=body.locale)
+        conv = store.conversation(body.conversation_id, s["id"]) if body.conversation_id else None
+        if conv is None:
+            conv = store.create_conversation(s["id"], s["client_id"])
+        if not body.message.strip() and not body.choice_id:
+            return _err(422, "EMPTY_MESSAGE", "Пустое сообщение")
+        comp = composer()
+        comp.expire_sweep(s, conv, locale)
+        conv = store.conversation(conv["id"], s["id"])
+
+        def stream():
+            for event in comp.handle(s, conv, body.message or "", body.choice_id, locale):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(stream(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "X-Conversation-ID": conv["id"]})
+
+    # --- подтверждение кнопкой ------------------------------------------------------------------
+    def _conv_or_404(s: dict, conv_id: str):
+        conv = store.conversation(conv_id, s["id"])
+        if not conv:
+            raise _NotFound()
+        return conv
+
+    class _NotFound(Exception):
+        pass
+
+    @app.exception_handler(_NotFound)
+    async def not_found(_: Request, __: _NotFound):
+        return _err(404, "NOT_FOUND", "Чат не найден")
+
+    @app.post("/api/payments/confirm")
+    def confirm(body: ConfirmBody, request: Request):
+        s = need_session(request)
+        conv = _conv_or_404(s, body.conversation_id)
+        r = composer().confirm(s, conv, body.document_id, body.version, body.document_hash, body.locale or s["locale"])
+        if not r["ok"]:
+            return _err(r["status"], r["code"], r["message"], retry=r.get("retry", False))
+        return r
+
+    @app.post("/api/payments/cancel")
+    def cancel(body: ConfirmBody, request: Request):
+        s = need_session(request)
+        conv = _conv_or_404(s, body.conversation_id)
+        r = composer().cancel(s, conv, body.document_id, body.version, body.locale or s["locale"])
+        if not r["ok"]:
+            return _err(r["status"], r["code"], r["message"])
+        return r
+
+    # --- журнал ---------------------------------------------------------------------------------
+    @app.get("/api/audit")
+    def audit(request: Request, conversation_id: str | None = None):
+        s = need_session(request)
+        return store.audit(client_id=s["client_id"], conv_id=conversation_id, limit=200)
+
+    @app.get("/api/audit/export")
+    def audit_export(request: Request):
+        s = need_session(request)
+        rows = store.audit(client_id=s["client_id"], limit=2000)
+        text = "\n".join(mask(json.dumps(r, ensure_ascii=False)) for r in reversed(rows)) + "\n"
+        return PlainTextResponse(text, media_type="application/x-ndjson",
+                                 headers={"Content-Disposition": 'attachment; filename="sol62-audit.jsonl"'})
+
+    @app.get("/api/meta")
+    def meta():
+        cfg = store.setting("model_profile") or {"profile": os.environ.get("NLU_PROFILE", "scripted")}
+        return {"version": VERSION, "provider": cfg.get("profile"), "model": cfg.get("model"),
+                "ai_stopped": store.setting("ai_stopped", False), "locales": LOCALES,
+                "demo": True, "confirmation": "DEMO_CONFIRM (имитация подписи, не ЭЦП/SMS)",
+                "limits": {"daily": str(settings.daily_limit), "anomaly": str(settings.anomaly_threshold)},
+                "abs_delay_seconds": settings.abs_delay_seconds}
+
+    @app.get("/health")
+    @app.get("/api/health")
+    def health():
+        try:
+            bank = http.get("/health", timeout=3).json()
+        except (httpx.HTTPError, ValueError):
+            return JSONResponse({"status": "degraded", "bank": "unavailable"}, status_code=503)
+        return {"status": "ok", "bank": bank.get("status"), "version": VERSION}
+
+    # --- оператор демо (отдельный токен) ------------------------------------------------------
+    def check_operator(token: str | None) -> JSONResponse | None:
+        if not operator_token:
+            return _err(403, "OPERATOR_DISABLED", "Операторский доступ выключен: задайте OPERATOR_TOKEN")
+        if not token or not hmac.compare_digest(token, operator_token):
+            return _err(401, "OPERATOR_UNAUTHORIZED", "Неверный токен оператора")
+        return None
+
+    @app.get("/api/operator/status")
+    def op_status(x_operator_token: str | None = Header(default=None)):
+        if (e := check_operator(x_operator_token)):
+            return e
+        try:
+            parser = nlu.make_parser(store)
+            model = nlu.probe(parser)
+        except (nlu.ModelBlocked, ValueError) as exc:
+            model = {"ok": False, "error": str(exc)}
+        return {"profile": store.setting("model_profile") or {"profile": "scripted"}, "model": model,
+                "ai_stopped": store.setting("ai_stopped", False), "profiles": nlu.PROFILES}
+
+    @app.post("/api/operator/reset")
+    def op_reset(x_operator_token: str | None = Header(default=None)):
+        if (e := check_operator(x_operator_token)):
+            return e
+        OperatorBank(http).reset()
+        store.reset()
+        store.log("operator", "reset")
+        return {"status": "ok"}
+
+    @app.post("/api/operator/fail-next")
+    def op_fail(body: FailBody, x_operator_token: str | None = Header(default=None)):
+        if (e := check_operator(x_operator_token)):
+            return e
+        r = OperatorBank(http).fail_next(body.status, body.count, body.path)
+        store.log("operator", "fail_next", status=body.status, data={"count": body.count, "path": body.path})
+        return r
+
+    @app.post("/api/operator/ai-stop")
+    def op_ai_stop(stopped: bool = True, x_operator_token: str | None = Header(default=None)):
+        if (e := check_operator(x_operator_token)):
+            return e
+        store.set_setting("ai_stopped", stopped)
+        OperatorBank(http).ai_stop(stopped)
+        store.log("operator", "ai_stop", result=str(stopped))
+        return {"ai_stopped": stopped}
+
+    @app.post("/api/operator/model")
+    def op_model(body: ProfileBody, x_operator_token: str | None = Header(default=None)):
+        if (e := check_operator(x_operator_token)):
+            return e
+        cfg = body.model_dump()
+        if body.profile != "scripted":
+            base = nlu.PROFILES[body.profile]
+            url = body.base_url or base["base_url"]
+            if not nlu.is_local(url) and not body.allow_public:
+                return _err(403, "PUBLIC_MODEL_BLOCKED",
+                            "Публичная модель: банковские данные не уходят, но текст запросов уйдёт наружу. "
+                            "Нужно явное разрешение allow_public=true.")
+        store.set_setting("model_profile", cfg)
+        store.log("operator", "model_profile", result=body.profile, data={"model": body.model, "public": body.allow_public})
+        return cfg
+
+    @app.get("/api/operator/trace")
+    def op_trace(client_id: int | None = None, x_operator_token: str | None = Header(default=None)):
+        if (e := check_operator(x_operator_token)):
+            return e
+        return {"agent": store.audit(client_id=client_id, limit=500), "bank": OperatorBank(http).audit(client_id)}
+
+    return app

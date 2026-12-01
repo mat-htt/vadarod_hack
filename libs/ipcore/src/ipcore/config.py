@@ -29,6 +29,7 @@ class Settings:
     fszn_year: int = 2026
     fszn_deadline: date | None = None
     fszn_months: int = 12
+    abs_delay_seconds: int = 6
 
 
 def _find_config() -> Path:
@@ -65,4 +66,5 @@ def load_settings() -> Settings:
         fszn_year=int(fszn.get("year", 2026)),
         fszn_deadline=date.fromisoformat(fszn["deadline"]) if fszn.get("deadline") else None,
         fszn_months=int(fszn.get("months", 12)),
+        abs_delay_seconds=int(os.environ.get("ABS_DELAY_SECONDS") or raw.get("abs", {}).get("delay_seconds", 6)),
     )
