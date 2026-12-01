@@ -1,4 +1,5 @@
 import { Workflow } from 'lucide-react';
+import { useId } from 'react';
 import { PaymentSteps, paymentSteps, type OperationStep } from './ActionCard';
 import type { Payment, Reply } from './api';
 
@@ -25,6 +26,7 @@ function requestSteps({ reply, state, activity }: TaskProps): OperationStep[] {
 }
 
 export function TaskProgress(props: TaskProps) {
+  const headingId = useId();
   const { reply, payment, pending, state, activity } = props;
   const steps = payment ? paymentSteps(payment, pending) : requestSteps(props);
   const completed = steps.filter((step) => step.state === 'done').length;
@@ -37,10 +39,10 @@ export function TaskProgress(props: TaskProps) {
   else if (state === 'gather') label = 'Требуется уточнение';
   else if (reply) label = 'Готово';
 
-  return <section className="task-progress" aria-labelledby="task-progress-title">
+  return <section className="task-progress" aria-labelledby={headingId}>
     <div className="task-heading">
       <span className="task-icon"><Workflow size={19} aria-hidden="true" /></span>
-      <h2 id="task-progress-title">Ход выполнения</h2>
+      <h2 id={headingId}>Ход выполнения</h2>
       <span className="task-count" aria-label={'Выполнено ' + completed + ' из ' + steps.length}>{completed} / {steps.length}</span>
     </div>
     <div className="task-meter" role="progressbar" aria-label="Выполнено шагов" aria-valuemin={0}

@@ -3,11 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Admin } from './Admin';
 import { Chat } from './Chat';
 import { DetailsPanel, TracePanel } from './DetailsPanel';
+import { DesktopIntro, DeviceFrame } from './DeviceFrame';
 import { FiberBackdrop } from './FiberBackdrop';
 import { Rules, type Rule, type RuleDraft } from './Rules';
 import type { TaskActivity } from './TaskProgress';
-import { CustomSelect, MobileSheet, Status, useCompactLayout } from './Ui';
-import { Sidebar, Topbar, WorkspaceNavigation, type WorkspacePage } from './Workspace';
+import { CustomSelect, MobileSheet, Status } from './Ui';
+import { HistoryList, Topbar, WorkspaceNavigation, type WorkspacePage } from './Workspace';
 import {
   ApiError, idempotencyKey, money, request, type Action, type AdminPayment, type AuditRow,
   type ChatResult, type History, type Message, type Model, type Overview, type Recent, type Role, type Session, type TaxMode,
@@ -19,7 +20,6 @@ const taxOptions = [
 ] as const;
 
 export function App() {
-  const compact = useCompactLayout();
   const shell = useRef<HTMLDivElement>(null);
   const [session, setSession] = useState<Session>();
   const [overview, setOverview] = useState<Overview>();
@@ -34,7 +34,7 @@ export function App() {
   const [rules, setRules] = useState<Rule[]>([]);
   const [page, setPage] = useState<WorkspacePage>('chat');
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [menu, setMenu] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [busy, setBusy] = useState(true);
   const [activity, setActivity] = useState<TaskActivity>();
   const [error, setError] = useState('');
@@ -95,7 +95,7 @@ export function App() {
     applyHistory(role, history);
     setPage('chat');
     setDetailsOpen(false);
-    setMenu(false);
+    setHistoryOpen(false);
   }
 
   useEffect(() => {
@@ -112,10 +112,6 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!compact) { setMenu(false); setDetailsOpen(false); }
-  }, [compact]);
-
-  useEffect(() => {
     if (session?.role !== 'admin' || !chatId) return;
     let active = true;
     void request<AuditRow[]>('/admin/audit?conversation_id=' + encodeURIComponent(chatId), session)
@@ -130,14 +126,14 @@ export function App() {
     setError('');
     setRetry(null);
     setPage('chat');
-    setMenu(false);
+    setHistoryOpen(false);
   }
 
   async function openChat(id: string) {
     if (!session) return;
     applyHistory(session.role, await request<History>('/conversations/' + id, session));
     setPage('chat');
-    setMenu(false);
+    setHistoryOpen(false);
   }
 
   function applyReply(auth: Session, result: ChatResult, text?: string) {
@@ -240,7 +236,7 @@ export function App() {
   function navigate(to: WorkspacePage) {
     setPage(to);
     setError('');
-    setMenu(false);
+    setHistoryOpen(false);
     setRetry(null);
   }
 
@@ -250,8 +246,6 @@ export function App() {
     : lastReply?.payment ?? (page === 'chat' && state === 'confirm' ? messages.findLast((item) => item.actionable)?.payment : undefined);
   const pendingPayment = state === 'confirm' && lastPayment?.status === 'draft';
   const title = page === 'chat' ? 'AI-ассистент' : page === 'settings' ? 'Настройки' : 'Администрирование';
-  const sidebar = <Sidebar page={page} isAdmin={isAdmin} busy={busy} disabled={!session} recent={recent} chatId={chatId}
-    newChat={newChat} navigate={navigate} openChat={(id) => void run(() => openChat(id))} historyOnly={!compact} />;
   const details = isAdmin
     ? <TracePanel rows={traceRows} model={model} busy={busy} refresh={() => session && void run(() => refresh(session))} />
     : <DetailsPanel account={account} transactions={overview?.recent_transactions || []} payment={lastPayment}
@@ -261,45 +255,50 @@ export function App() {
 
   return <div className="app-shell" ref={shell}>
     <FiberBackdrop />
-    <Topbar compact={compact} role={session?.role || 'business_user'} busy={busy} menuOpen={menu} detailsOpen={detailsOpen}
-      openMenu={() => setMenu(true)} openDetails={() => setDetailsOpen(true)} home={() => navigate('chat')}
-      changeRole={(role) => { const key = idempotencyKey(); void run(() => switchRole(role, key)); }} />
     <div className="workspace">
-      <MobileSheet open={menu} label={compact ? 'Рабочее пространство' : 'История диалогов'}
-        edge="right" close={() => setMenu(false)}>{sidebar}</MobileSheet>
-      <main className="main-panel">
-        <header className="panel-heading">
-          <div><span className="panel-icon">{page === 'chat' ? <Sparkles size={18} /> : page === 'admin' ? <Shield size={18} /> : <SettingsIcon size={18} />}</span>
-            <div>{page === 'admin' ? <strong>{title}</strong> : <h1>{title}</h1>}</div></div>
-          {overview?.stopped && <Status tone="info">ИИ остановлен</Status>}
-          {compact && !isAdmin && account && <button type="button" className="mobile-balance"
-            aria-label="Открыть остаток по счёту" onClick={() => setDetailsOpen(true)}>{money(account.balance)}</button>}
-        </header>
-        {retry && <button type="button" className="button secondary retry-button" onClick={() => void run(retry)}>Повторить запрос</button>}
-        {page === 'chat' && <Chat messages={messages} error={error} busy={busy} stopped={!!overview?.stopped}
-          state={state} conversationId={chatId} send={send} act={act} />}
-        {page === 'admin' && isAdmin && <Admin model={model} rows={rows} payments={payments} stopped={!!overview?.stopped}
-          busy={busy} error={error} canReset={!!chatId} toggle={toggle} run={loadScenario} reset={reset}
-          refresh={() => session && void run(() => refresh(session))} />}
-        {page === 'settings' && <div className="admin-column settings-column">
-          {error && <div className="chat-alert" role="alert"><Status tone="error" />{error}</div>}
-          <section className="admin-card tax-card">
-            <div><h2>Тип расчёта налога</h2>
-              <p>Выберите формулу, которая будет показана в ответе за квартал.</p></div>
-            <CustomSelect<TaxMode> className="tax-select" label="Тип расчёта налога" options={taxOptions}
-              value={overview?.tax_mode || 'demo_income'} disabled={busy} onChange={changeTax} />
-          </section>
-          <Rules rules={rules} busy={busy} create={createRule} update={updateRule} open={(id) => void run(() => openChat(id))} />
-        </div>}
-      </main>
-      {compact ? <MobileSheet open={detailsOpen} label={isAdmin ? 'Трассировка' : 'Сведения о счёте'}
-        close={() => setDetailsOpen(false)}>{details}</MobileSheet>
-        : <aside className={'rail ' + (isAdmin ? 'trace-desktop' : 'account-rail')}
-          aria-label={isAdmin ? 'Трассировка' : 'Сведения о счёте'}>
-          <WorkspaceNavigation page={page} isAdmin={isAdmin} disabled={busy || !session} historyOpen={menu}
-            openHistory={() => setMenu(true)} newChat={newChat} navigate={navigate} />
-          <div className="rail-scroll">{details}</div>
-        </aside>}
+      <DesktopIntro />
+      <DeviceFrame>
+        <Topbar role={session?.role || 'business_user'} busy={busy} ready={!!session}
+          newChat={newChat} home={() => navigate('chat')}
+          changeRole={(role) => { const key = idempotencyKey(); void run(() => switchRole(role, key)); }} />
+        <main className="main-panel">
+          <header className="panel-heading">
+            <div><span className="panel-icon">{page === 'chat' ? <Sparkles size={18} /> : page === 'admin' ? <Shield size={18} /> : <SettingsIcon size={18} />}</span>
+              <div>{page === 'admin' ? <strong>{title}</strong> : <h1>{title}</h1>}</div></div>
+            {overview?.stopped && <Status tone="info">ИИ остановлен</Status>}
+            {!isAdmin && account && <button type="button" className="mobile-balance"
+              aria-label="Открыть остаток по счёту" onClick={() => setDetailsOpen(true)}>{money(account.balance)}</button>}
+          </header>
+          {retry && <button type="button" className="button secondary retry-button" onClick={() => void run(retry)}>Повторить запрос</button>}
+          {page === 'chat' && <Chat messages={messages} error={error} busy={busy} stopped={!!overview?.stopped}
+            state={state} conversationId={chatId} send={send} act={act} />}
+          {page === 'admin' && isAdmin && <Admin model={model} rows={rows} payments={payments} stopped={!!overview?.stopped}
+            busy={busy} error={error} canReset={!!chatId} toggle={toggle} run={loadScenario} reset={reset}
+            refresh={() => session && void run(() => refresh(session))} />}
+          {page === 'settings' && <div className="admin-column settings-column">
+            {error && <div className="chat-alert" role="alert"><Status tone="error" />{error}</div>}
+            <section className="admin-card tax-card">
+              <div><h2>Тип расчёта налога</h2>
+                <p>Выберите формулу, которая будет показана в ответе за квартал.</p></div>
+              <CustomSelect<TaxMode> className="tax-select" label="Тип расчёта налога" options={taxOptions}
+                value={overview?.tax_mode || 'demo_income'} disabled={busy} onChange={changeTax} />
+            </section>
+            <Rules rules={rules} busy={busy} create={createRule} update={updateRule} open={(id) => void run(() => openChat(id))} />
+          </div>}
+        </main>
+        <WorkspaceNavigation page={page} isAdmin={isAdmin} historyOpen={historyOpen} detailsOpen={detailsOpen}
+          openHistory={() => setHistoryOpen(true)} openDetails={() => setDetailsOpen(true)} navigate={navigate} />
+        <MobileSheet open={historyOpen} label="История диалогов" close={() => setHistoryOpen(false)}>
+          <HistoryList busy={busy} disabled={!session} recent={recent} chatId={chatId}
+            newChat={newChat} openChat={(id) => void run(() => openChat(id))} />
+        </MobileSheet>
+        <MobileSheet open={detailsOpen} label={isAdmin ? 'Трассировка' : 'Сведения о счёте'}
+          close={() => setDetailsOpen(false)}>{details}</MobileSheet>
+      </DeviceFrame>
+      <aside className="rail demo-rail" aria-hidden={detailsOpen || historyOpen ? true : undefined}
+        aria-label={isAdmin ? 'Трассировка' : 'Сведения о счёте'}>
+        <div className="rail-scroll">{details}</div>
+      </aside>
     </div>
   </div>;
 }

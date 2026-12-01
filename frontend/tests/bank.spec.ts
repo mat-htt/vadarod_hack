@@ -24,17 +24,18 @@ test('баланс, выписка и крупнейшие плательщик�
   await open(page);
   const rail = page.getByRole('complementary', { name: 'Сведения о счёте' });
   await expect(rail.getByRole('list', { name: 'Недавние операции по счёту' }).getByRole('listitem')).toHaveCount(4);
-  const nav = rail.getByRole('navigation', { name: 'Рабочее пространство' });
+  const nav = page.getByRole('navigation', { name: 'Рабочее пространство' });
   await expect(nav.getByRole('button', { name: 'Настройки' })).toBeVisible();
-  const frame = await page.locator('.workspace').boundingBox();
+  const frame = await page.locator('.device-frame').boundingBox();
   const chat = await page.locator('.main-panel').boundingBox();
   const details = await rail.boundingBox();
   const navigation = await nav.boundingBox();
-  expect(frame?.x).toBe(16);
-  expect(frame?.width).toBe(1408);
-  expect(chat && details && navigation && chat.x + chat.width < details.x
-    && navigation.x >= details.x && navigation.x + navigation.width <= details.x + details.width).toBe(true);
-  await expect(page.locator('.main-panel')).toHaveCSS('backdrop-filter', /blur/);
+  expect(frame && frame.width > 350 && frame.width < 460 && Math.abs(frame.x + frame.width / 2 - 720) < 1).toBe(true);
+  expect(frame && chat && details && navigation && frame.x + frame.width < details.x
+    && chat.x >= frame.x && navigation.y >= chat.y + chat.height
+    && navigation.x + navigation.width <= frame.x + frame.width).toBe(true);
+  await expect(page.locator('.device-camera')).toBeVisible();
+  await expect(rail).toHaveCSS('backdrop-filter', /blur/);
   await expect(rail.getByRole('progressbar', { name: 'Выполнено шагов' })).toHaveAttribute('aria-valuenow', '0');
   await expect(page.locator('.app-shell')).toHaveCSS('color-scheme', 'dark');
   await expect(page.locator('.fiber-canvas[data-renderer]')).toBeVisible();
@@ -50,7 +51,10 @@ test('баланс, выписка и крупнейшие плательщик�
   await expect(rail.getByRole('progressbar', { name: 'Выполнено шагов' })).toHaveAttribute('aria-valuenow', '3');
   const history = page.getByRole('button', { name: 'История диалогов' });
   await history.click();
-  await expect(page.getByRole('dialog', { name: 'История диалогов' }).getByText('Сколько на расчётном счёте?')).toBeVisible();
+  const sheet = page.getByRole('dialog', { name: 'История диалогов' });
+  await expect(sheet.getByText('Сколько на расчётном счёте?')).toBeVisible();
+  const sheetBounds = await sheet.boundingBox();
+  expect(frame && sheetBounds && sheetBounds.x >= frame.x && sheetBounds.y + sheetBounds.height <= frame.y + frame.height).toBe(true);
   await page.keyboard.press('Escape');
   await expect(history).toBeFocused();
 });
@@ -212,11 +216,19 @@ for (const [width, height] of [[375, 812], [390, 844], [768, 1024]]) {
   test('мобильная сетка, ввод и панели при ширине ' + width, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
     await open(page);
-    await expect(page.getByRole('navigation', { name: 'Рабочее пространство' })).toHaveCount(0);
-    await expect(page.locator('.main-panel')).toHaveCSS('width', (width < 550 ? width - 14 : width - 28) + 'px');
+    const navigation = page.getByRole('navigation', { name: 'Рабочее пространство' });
+    await expect(navigation).toBeVisible();
+    await expect(page.locator('.device-camera')).toHaveCount(1);
+    if (width < 768) {
+      await expect(page.locator('.device-camera')).toBeHidden();
+      await expect(page.locator('.main-panel')).toHaveCSS('width', width + 'px');
+    } else {
+      await expect(page.locator('.device-camera')).toBeVisible();
+      await expect(page.locator('.device-frame')).toHaveCSS('width', '456px');
+    }
     await page.screenshot({ path: testInfo.outputPath('mobile-welcome.png'), animations: 'disabled' });
-    await page.getByRole('button', { name: 'Меню', exact: true }).click();
-    const nav = page.getByRole('dialog', { name: 'Рабочее пространство' });
+    await navigation.getByRole('button', { name: 'История диалогов' }).click();
+    const nav = page.getByRole('dialog', { name: 'История диалогов' });
     await expect(nav.getByRole('button', { name: 'Новый диалог' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(nav).not.toBeVisible();
@@ -226,7 +238,8 @@ for (const [width, height] of [[375, 812], [390, 844], [768, 1024]]) {
     await expect(payment.getByRole('button', { name: 'Подтвердить', exact: true })).toBeEnabled();
     const composer = await page.locator('.composer').boundingBox();
     await expect(page.locator('.composer-dock img')).toHaveCount(0);
-    expect(composer?.width).toBeGreaterThan(width * .9);
+    const screen = await page.locator('.device-screen').boundingBox();
+    expect(screen && composer && composer.width > screen.width * .9).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({ path: testInfo.outputPath('mobile-action.png'), animations: 'disabled' });
     const detailTrigger = page.getByRole('button', { name: 'Открыть бизнес-счёт' });
@@ -244,6 +257,11 @@ for (const [width, height] of [[375, 812], [390, 844], [768, 1024]]) {
         return box ? box.y + box.height <= 480 : false;
       }).toBe(true);
       await page.setViewportSize({ width, height });
+      await payment.getByRole('button', { name: 'Подтвердить', exact: true }).click();
+      await expect(page.getByText('Платёж выполнен.')).toBeVisible();
+      await detailTrigger.click();
+      await expect(account.getByRole('progressbar', { name: 'Выполнено шагов' })).toHaveAttribute('aria-valuenow', '4');
+      await page.keyboard.press('Escape');
     }
     await role(page, 'Администратор');
     await page.getByRole('button', { name: 'Открыть трассировку' }).click();
@@ -252,7 +270,7 @@ for (const [width, height] of [[375, 812], [390, 844], [768, 1024]]) {
     await expect.poll(async () => {
       const bounds = await sheet.boundingBox();
       return bounds && Math.round(bounds.y + bounds.height);
-    }).toBe(height);
+    }).toBe(Math.round(screen!.y + screen!.height));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({ path: testInfo.outputPath('mobile-trace.png'), animations: 'disabled' });
     await page.keyboard.press('Escape');

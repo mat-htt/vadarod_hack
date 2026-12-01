@@ -71,6 +71,7 @@ function animate(canvas: HTMLCanvasElement, draw: DrawFrame) {
   let animation = 0;
   let previousFrame = 0;
   let elapsed = 0;
+  let visible = false;
 
   function tick(timestamp: number) {
     if (!previousFrame || timestamp - previousFrame >= 28) {
@@ -86,17 +87,23 @@ function animate(canvas: HTMLCanvasElement, draw: DrawFrame) {
   function resetPlayback() {
     cancelAnimationFrame(animation);
     previousFrame = 0;
+    if (!visible) return;
     if (!document.hidden && !reduced.matches) animation = requestAnimationFrame(tick);
     else draw(elapsed, [0, 0]);
   }
 
   function resize() {
-    const width = Math.max(1, canvas.clientWidth);
-    const height = Math.max(1, canvas.clientHeight);
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    visible = width > 0 && height > 0;
+    if (!visible) {
+      resetPlayback();
+      return;
+    }
     const scale = Math.min(window.devicePixelRatio || 1, 1.35, 1820 / width, 1380 / height);
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
-    draw(elapsed, [0, 0]);
+    resetPlayback();
   }
 
   function track(event: PointerEvent) {
@@ -111,7 +118,6 @@ function animate(canvas: HTMLCanvasElement, draw: DrawFrame) {
   document.addEventListener('visibilitychange', resetPlayback);
   reduced.addEventListener('change', resetPlayback);
   resize();
-  resetPlayback();
   return () => {
     cancelAnimationFrame(animation);
     observer.disconnect();

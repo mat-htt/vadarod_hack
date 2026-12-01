@@ -1,4 +1,4 @@
-import { Activity, FlaskConical, History, Menu, MessageSquare, Plus, Settings, Shield, UserRound, Workflow } from 'lucide-react';
+import { Activity, CreditCard, FlaskConical, History, MessageSquare, Plus, Settings, Shield, UserRound } from 'lucide-react';
 import { Brand, CustomSelect } from './Ui';
 import type { Recent, Role } from './api';
 
@@ -9,86 +9,75 @@ const roles = [
   { value: 'admin', label: 'Администратор', icon: <Shield size={16} /> },
 ] as const;
 
-export function Topbar({ compact, role, busy, menuOpen, detailsOpen, openMenu, openDetails, changeRole, home }: {
-  compact: boolean; role: Role; busy: boolean; menuOpen: boolean; detailsOpen: boolean;
-  openMenu: () => void; openDetails: () => void; changeRole: (role: Role) => void; home: () => void;
+export function Topbar({ role, busy, ready, newChat, changeRole, home }: {
+  role: Role; busy: boolean; ready: boolean;
+  newChat: () => void; changeRole: (role: Role) => void; home: () => void;
 }) {
-  const isAdmin = role === 'admin';
   return <header className="topbar">
     <div className="topbar-brand">
       <Brand navigate={home} />
     </div>
-    <div className="topbar-product"><span>Бизнес-банк</span></div>
     <div className="topbar-end">
-      {!compact && <span className="environment"><FlaskConical size={14} />Демо-режим</span>}
-      {compact && <button className="icon-button" type="button" aria-expanded={detailsOpen}
-        aria-label={isAdmin ? 'Открыть трассировку' : 'Открыть бизнес-счёт'} onClick={openDetails}>
-        {isAdmin ? <Activity size={20} /> : <Workflow size={19} />}
-      </button>}
       <CustomSelect<Role> className="role-select" label="Переключить роль" options={roles} value={role}
         disabled={busy} onChange={changeRole} />
-      {compact && <button className="icon-button" type="button" aria-expanded={menuOpen}
-        aria-label="Меню" onClick={openMenu}><Menu size={21} /></button>}
+      <button className="icon-button topbar-add" type="button" aria-label="Новый диалог" title="Новый диалог"
+        disabled={busy || !ready} onClick={newChat}><Plus size={20} /></button>
     </div>
   </header>;
 }
-
-const navigation = [
-  { page: 'chat', label: 'AI-ассистент', icon: MessageSquare },
-  { page: 'settings', label: 'Настройки', icon: Settings },
-  { page: 'admin', label: 'Администрирование', icon: Shield },
-] as const;
 
 function recentTitle(item: Recent) {
   try { return (JSON.parse(item.first || '{}') as { text?: string }).text || 'Диалог'; }
   catch { return 'Диалог'; }
 }
 
-export function WorkspaceNavigation({ page, isAdmin, disabled, historyOpen, openHistory, newChat, navigate }: {
-  page: WorkspacePage; isAdmin: boolean; disabled: boolean; historyOpen: boolean; openHistory: () => void;
-  newChat: () => void; navigate: (page: WorkspacePage) => void;
+export function WorkspaceNavigation({ page, isAdmin, historyOpen, detailsOpen, openHistory, openDetails, navigate }: {
+  page: WorkspacePage; isAdmin: boolean; historyOpen: boolean; detailsOpen: boolean;
+  openHistory: () => void; openDetails: () => void; navigate: (page: WorkspacePage) => void;
 }) {
-  const sections = navigation.filter((item) => item.page !== 'admin' || isAdmin);
-  return <nav className="rail-navigation" aria-label="Рабочее пространство">
-    <button className="rail-new-chat" type="button" disabled={disabled} onClick={newChat}>
-      <Plus size={17} />Новый диалог
+  const DetailsIcon = isAdmin ? Activity : CreditCard;
+  return <nav className="app-navigation" aria-label="Рабочее пространство">
+    <button type="button" aria-current={page === 'chat' ? 'page' : undefined} onClick={() => navigate('chat')}>
+      <MessageSquare size={19} aria-hidden="true" />Ассистент
     </button>
-    <div className="rail-nav-actions">
-      {sections.map(({ page: target, label, icon: Icon }) =>
-        <button className="icon-button" key={target} type="button" aria-label={label} title={label}
-          aria-current={page === target ? 'page' : undefined} onClick={() => navigate(target)}><Icon size={17} /></button>)}
-      <button className="icon-button" type="button" aria-label="История диалогов" title="История диалогов"
-        aria-expanded={historyOpen} onClick={openHistory}><History size={17} /></button>
-    </div>
+    <button type="button" aria-label={isAdmin ? 'Открыть трассировку' : 'Открыть бизнес-счёт'}
+      aria-haspopup="dialog" aria-expanded={detailsOpen} onClick={openDetails}>
+      <DetailsIcon size={19} aria-hidden="true" />{isAdmin ? 'Трассировка' : 'Счёт'}
+    </button>
+    <button type="button" aria-label="История диалогов" aria-haspopup="dialog" aria-expanded={historyOpen} onClick={openHistory}>
+      <History size={19} aria-hidden="true" />История
+    </button>
+    <button type="button" aria-current={page === 'settings' ? 'page' : undefined} onClick={() => navigate('settings')}>
+      <Settings size={19} aria-hidden="true" />Настройки
+    </button>
+    {isAdmin && <button type="button" aria-label="Администрирование"
+      aria-current={page === 'admin' ? 'page' : undefined} onClick={() => navigate('admin')}>
+      <Shield size={19} aria-hidden="true" />Админ
+    </button>}
   </nav>;
 }
 
-export function Sidebar({ page, isAdmin, busy, disabled, recent, chatId, newChat, navigate, openChat, historyOnly }: {
-  page: WorkspacePage; isAdmin: boolean; busy: boolean; disabled: boolean; recent: Recent[]; chatId?: string;
-  newChat: () => void; navigate: (page: WorkspacePage) => void; openChat: (id: string) => void; historyOnly: boolean;
+export function HistoryList({ busy, disabled, recent, chatId, newChat, openChat }: {
+  busy: boolean; disabled: boolean; recent: Recent[]; chatId?: string;
+  newChat: () => void; openChat: (id: string) => void;
 }) {
-  return <nav className="sidebar" aria-label="Рабочее пространство">
+  return <div className="sidebar">
     <button type="button" className="button primary new-chat" onClick={newChat} disabled={disabled || busy}>
       <Plus size={19} />Новый диалог
     </button>
-    {!historyOnly && <div className="nav-section">
-      {navigation.filter((item) => item.page !== 'admin' || isAdmin).map(({ page: target, label, icon: Icon }) =>
-        <button type="button" className="nav-item" key={target} aria-current={page === target ? 'page' : undefined}
-          onClick={() => navigate(target)}><Icon size={18} />{label}</button>)}
-    </div>}
     <section className="nav-section recent" aria-label="Недавние диалоги">
       <h2>Недавние диалоги</h2>
       {!recent.length && <p>Здесь появятся ваши запросы.</p>}
       {recent.map((item) => {
         const title = recentTitle(item);
         return <button key={item.id} type="button" title={title} disabled={busy}
-          className="recent-item" aria-current={chatId === item.id && page === 'chat' ? 'true' : undefined}
+          className="recent-item" aria-current={chatId === item.id ? 'true' : undefined}
           onClick={() => openChat(item.id)}><MessageSquare size={15} /><span>{title}</span></button>;
       })}
     </section>
-    {!historyOnly && <div className="sandbox-note">
+    <div className="sandbox-note">
       <FlaskConical size={17} />
       <div><strong>Демонстрационный банк</strong><small>Платежи выполняются в симуляторе.</small></div>
-    </div>}
-  </nav>;
+    </div>
+  </div>;
 }

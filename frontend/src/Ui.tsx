@@ -103,21 +103,8 @@ export function Switch({ label, checked, onChange, disabled }: {
   </button>;
 }
 
-export const COMPACT_LAYOUT = '(max-width: 1039px)';
-
-export function useCompactLayout() {
-  const [compact, setCompact] = useState(() => matchMedia(COMPACT_LAYOUT).matches);
-  useEffect(() => {
-    const query = matchMedia(COMPACT_LAYOUT);
-    const update = () => setCompact(query.matches);
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
-  }, []);
-  return compact;
-}
-
-export function MobileSheet({ open, label, close, children, edge = 'bottom' }: {
-  open: boolean; label: string; close: () => void; children: ReactNode; edge?: 'bottom' | 'left' | 'right';
+export function MobileSheet({ open, label, close, children }: {
+  open: boolean; label: string; close: () => void; children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const previous = useRef<HTMLElement | null>(null);
@@ -133,7 +120,7 @@ export function MobileSheet({ open, label, close, children, edge = 'bottom' }: {
     }
     return () => { if (element?.open) element.close(); };
   }, [open]);
-  return <dialog ref={dialog} className={'mobile-sheet sheet-' + edge} aria-label={label}
+  return <dialog ref={dialog} className="mobile-sheet" aria-label={label}
     onClose={() => {
       if (!dialog.current?.open) previous.current?.focus();
     }}
