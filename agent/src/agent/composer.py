@@ -176,7 +176,7 @@ class Composer:
     # --- точка входа ----------------------------------------------------------------
     def handle(self, session: dict, conv: dict, message: str, choice_id: str | None, locale: str) -> Iterator[dict]:
         run = Run(self, session, conv, locale, message.strip())
-        yield run.ev("run", status="started", message=quarantine(message.strip())[:300])
+        yield run.ev("run", status="started", message=quarantine(message.strip())[:300], choice=choice_id)
         self.store.log("user", "message", run_id=run.id, conv_id=conv["id"], session=session["id"],
                        client_id=session["client_id"], data={"chars": len(message), "choice": choice_id})
         intent = self.detect(run, message, choice_id)

@@ -22,10 +22,13 @@ RUN mkdir -p libs/ipcore/src/ipcore bank/src/bank agent/src/agent \
     && uv sync --frozen --no-dev
 
 COPY config config
+COPY contracts/organizer contracts/organizer
 COPY libs libs
 COPY bank bank
 COPY agent agent
 RUN uv sync --frozen --no-dev
 
 ENV PATH="/app/.venv/bin:$PATH"
+RUN useradd --system --uid 10001 app && mkdir -p /data && chown app /data
+USER app
 EXPOSE 8000 8001

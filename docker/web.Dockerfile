@@ -4,8 +4,6 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web ./
-# Фронт импортирует примеры событий из ../contracts/fixtures (режим заглушек).
-COPY contracts /src/contracts
 RUN npm run build
 
 FROM nginx:1.27-alpine

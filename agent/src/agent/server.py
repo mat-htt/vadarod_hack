@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import hmac
+from decimal import Decimal
 import json
 import os
 from datetime import date
@@ -233,6 +234,34 @@ def create_app(bank_http: httpx.Client | None = None, settings: Settings | None 
         d = bank_for(s).revoke(doc_id)
         store.log("user", "revoke_document", session=s["id"], client_id=s["client_id"], data={"document": doc_id})
         return doc_brief(d)
+
+    @app.post("/api/documents/{doc_id}/prepare-confirm")
+    def prepare_confirm(doc_id: int, request: Request):
+        """Подписать существующий черновик из «Документов»: та же карточка и тот же обработчик кнопки, что и в чате."""
+        s = need_session(request)
+        bank = bank_for(s)
+        d = bank.document(doc_id)
+        if d["status"]["id"] not in (17000, 17010):
+            return _err(409, "NOT_SIGNABLE", "Этот документ уже нельзя подписать")
+        a = attrs(d)
+        acc = a.get("COMMON_COLUMNS_CUSTOMER_ACCOUNT")
+        bal = bank.balance(acc) if acc else {"balance": "0.00"}
+        ch = bank.confirmation(doc_id)
+        conv = store.create_conversation(s["id"], s["client_id"], f"№{a.get('COMMON_COLUMNS_DOC_NUMBER')}")
+        store.put_confirmation(doc_id, ch["version"], ch["documentHash"], ch["code"], s["id"], conv["id"], "documents",
+                               s["client_id"], ch["expiresAt"])
+        store.log("decision", "draft_prepared", conv_id=conv["id"], session=s["id"], client_id=s["client_id"],
+                  data={"document": doc_id, "version": ch["version"], "channel": "documents"})
+        amount = Decimal(a.get("COMMON_COLUMNS_AMOUNT") or "0")
+        return {"conversation_id": conv["id"], "document_id": doc_id, "number": a.get("COMMON_COLUMNS_DOC_NUMBER"),
+                "version": ch["version"], "document_hash": ch["documentHash"], "expires_at": ch["expiresAt"],
+                "payer": {"account": acc, "currency": "BYN"},
+                "payee": {"name": a.get("COMMON_COLUMNS_CONTRAGENT"), "unp": a.get("COMMON_COLUMNS_CONTRAGENT_IDENTIFICATION_NUMBER"),
+                          "account": a.get("COMMON_COLUMNS_CONTRAGENT_ACCOUNT"), "bank": a.get("CONTRAGENT_BANK_NAME"),
+                          "bic": a.get("COMMON_COLUMNS_CONTRAGENT_BANK_BIC")},
+                "amount": f"{amount:.2f}", "currency": "BYN", "purpose": a.get("PAYMENT_PURPOSE"),
+                "balance_now": bal.get("balance"), "balance_after": f"{Decimal(bal.get('balance') or '0') - amount:.2f}",
+                "checks": [], "warnings": [], "status": "awaiting_confirmation"}
 
     @app.get("/api/statement")
     def statement(request: Request, account: str, dateFrom: str | None = None, dateTo: str | None = None):

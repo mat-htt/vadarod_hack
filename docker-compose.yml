@@ -1,12 +1,18 @@
-# Всё приложение одной командой: docker compose up --build
-# Открыть: http://localhost:5173 · агент: http://localhost:8000 · банк: http://localhost:8001/docs
-# Данные банка живут внутри контейнера: docker compose down и up возвращают исходное демо.
+# SOL-6.2 «Бизнес · Демо»: отдельный Compose-проект vadarod-sol62.
+#   docker compose up -d --build        → http://127.0.0.1:3572
+# Наружу открыт только web (nginx, только на 127.0.0.1). Банк и агент доступны лишь внутри сети compose.
+# Базы SQLite живут в именованных томах и переживают rebuild/recreate. Полный сброс: docker compose down -v.
+# Секреты (BANK_JWT_SECRET, OPERATOR_TOKEN, LLM_API_KEY) — только в .env рядом с файлом, см. .env.example.
+
+name: vadarod-sol62
 
 x-python: &python
   build:
     context: .
     dockerfile: docker/python.Dockerfile
   restart: unless-stopped
+  read_only: false
+  security_opt: ["no-new-privileges:true"]
 
 services:
   bank:
@@ -14,44 +20,84 @@ services:
     command: ["uvicorn", "bank.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]
     environment:
       BANK_DB: /data/bank.db
-    ports:
-      - "8001:8001"
+      BANK_JWT_SECRET: ${BANK_JWT_SECRET:-change-me-local-demo-secret}
+      ABS_DELAY_SECONDS: ${ABS_DELAY_SECONDS:-6}
+      TZ: Europe/Minsk
+    volumes:
+      - bank-data:/data
+    expose: ["8001"]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
-      interval: 3s
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=2)"]
+      interval: 5s
       timeout: 3s
       retries: 20
+      start_period: 5s
 
   agent:
     <<: *python
-    command: ["uvicorn", "agent.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    command: ["uvicorn", "agent.server:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       BANK_URL: http://bank:8001
-      # Модель: задаётся в .env рядом с этим файлом. По умолчанию — сценарная заглушка.
-      LLM_PROVIDER: ${LLM_PROVIDER:-scripted}
-      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      BANK_JWT_SECRET: ${BANK_JWT_SECRET:-change-me-local-demo-secret}
+      AGENT_DB: /data/agent.db
+      OPERATOR_TOKEN: ${OPERATOR_TOKEN:-}
+      DEFAULT_CLIENT_ID: ${DEFAULT_CLIENT_ID:-2000000020}
+      # Профиль модели по умолчанию: scripted (без сети). Оператор переключает в /#/operator.
+      NLU_PROFILE: ${NLU_PROFILE:-scripted}
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b-instruct}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:1234/v1}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+      TZ: Europe/Minsk
+    volumes:
+      - agent-data:/data
+    expose: ["8000"]
     extra_hosts:
-      - "host.docker.internal:host-gateway"  # чтобы агент в контейнере достал LM Studio на этом компьютере
-    ports:
-      - "8000:8000"
+      - "host.docker.internal:host-gateway"   # локальная модель на этом компьютере (LM Studio / Ollama)
     depends_on:
       bank:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
-      interval: 3s
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 5s
       timeout: 3s
       retries: 20
+      start_period: 5s
 
   web:
     build:
       context: .
       dockerfile: docker/web.Dockerfile
     ports:
-      - "5173:80"
+      - "127.0.0.1:${WEB_PORT:-3572}:80"
     depends_on:
       agent:
         condition: service_healthy
     restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Необязательная локальная модель: docker compose --profile ollama up -d
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    volumes:
+      - ollama-models:/root/.ollama
+    expose: ["11434"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  bank-data:
+  agent-data:
+  ollama-models:
