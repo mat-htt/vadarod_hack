@@ -1,0 +1,557 @@
+{
+ "_note": "Исправленный набор той же структуры и объёма, построен bank.dataset.build() из raw/. Что и почему изменено — quality.json и QUALITY.md.",
+ "issues": [
+  {
+   "severity": "fixed",
+   "entity": "account:BY02BPSB30121962750139330010",
+   "field": "accountNumber",
+   "raw": "BY02BPSB30121962750139330010",
+   "fixed": "BY23BPSB30121962750139330010",
+   "message": "Счёт клиента 2000000020: неверные контрольные цифры IBAN"
+  },
+  {
+   "severity": "fixed",
+   "entity": "account:BY03BPSB30121692710539330020",
+   "field": "accountNumber",
+   "raw": "BY03BPSB30121692710539330020",
+   "fixed": "BY54BPSB30121692710539330020",
+   "message": "Счёт клиента 2000000020: неверные контрольные цифры IBAN"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000021",
+   "field": "unp",
+   "raw": "942116671",
+   "fixed": "142112671",
+   "message": "УНП клиента: неверный первый знак УНП (код региона)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "account:BY02BPSB30121962750139330011",
+   "field": "accountNumber",
+   "raw": "BY02BPSB30121962750139330011",
+   "fixed": "BY93BPSB30121962750139330011",
+   "message": "Счёт клиента 2000000021: неверные контрольные цифры IBAN"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000022",
+   "field": "unp",
+   "raw": "915081561",
+   "fixed": "115011561",
+   "message": "УНП клиента: неверный первый знак УНП (код региона)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000023",
+   "field": "unp",
+   "raw": "915054588",
+   "fixed": "115050588",
+   "message": "УНП клиента: неверный первый знак УНП (код региона)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000024",
+   "field": "unp",
+   "raw": "922117914",
+   "fixed": "122110914",
+   "message": "УНП клиента: неверный первый знак УНП (код региона)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000024",
+   "field": "type.id",
+   "raw": null,
+   "fixed": 2,
+   "message": "Пустой код ОПФ при nameShort=ИП — проставлен код ИП (2)"
+  },
+  {
+   "severity": "gap",
+   "entity": "client:2000000024",
+   "field": "accounts",
+   "raw": [],
+   "fixed": [],
+   "message": "У клиента нет открытых счетов — платежи и баланс недоступны"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000030",
+   "field": "unp",
+   "raw": "776504749",
+   "fixed": "776104749",
+   "message": "УНП клиента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "account:BY02BPSB30121862741144130010",
+   "field": "accountNumber",
+   "raw": "BY02BPSB30121862741144130010",
+   "fixed": "BY67BPSB30121862741144130010",
+   "message": "Счёт клиента 2000000030: неверные контрольные цифры IBAN"
+  },
+  {
+   "severity": "fixed",
+   "entity": "account:BY03BPSB30121629701539330021",
+   "field": "accountNumber",
+   "raw": "BY03BPSB30121629701539330021",
+   "fixed": "BY25BPSB30121629701539330021",
+   "message": "Счёт клиента 2000000030: неверные контрольные цифры IBAN"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000031",
+   "field": "unp",
+   "raw": "756118861",
+   "fixed": "756116861",
+   "message": "УНП клиента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "account:BY02BPSB30121961417139450010",
+   "field": "accountNumber",
+   "raw": "BY02BPSB30121961417139450010",
+   "fixed": "BY56BPSB30121961417139450010",
+   "message": "Счёт клиента 2000000031: неверные контрольные цифры IBAN"
+  },
+  {
+   "severity": "fixed",
+   "entity": "account:BY03BPSB30121626386539330020",
+   "field": "accountNumber",
+   "raw": "BY03BPSB30121626386539330020",
+   "fixed": "BY41BPSB30121626386539330020",
+   "message": "Счёт клиента 2000000031: неверные контрольные цифры IBAN"
+  },
+  {
+   "severity": "fixed",
+   "entity": "account:BY02BPSB30121862114563130010",
+   "field": "accountNumber",
+   "raw": "BY02BPSB30121862114563130010",
+   "fixed": "BY57BPSB30121862114563130010",
+   "message": "Счёт клиента 2000000031: неверные контрольные цифры IBAN"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000032",
+   "field": "unp",
+   "raw": "873087569",
+   "fixed": "173080569",
+   "message": "УНП клиента: неверный первый знак УНП (код региона)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "account:BY02BPSB30121962223439330121",
+   "field": "accountNumber",
+   "raw": "BY02BPSB30121962223439330121",
+   "fixed": "BY18BPSB30121962223439330121",
+   "message": "Счёт клиента 2000000032: неверные контрольные цифры IBAN"
+  },
+  {
+   "severity": "fixed",
+   "entity": "account:BY02BPSB30121865434563352010",
+   "field": "accountNumber",
+   "raw": "BY02BPSB30121865434563352010",
+   "fixed": "BY55BPSB30121865434563352010",
+   "message": "Счёт клиента 2000000032: неверные контрольные цифры IBAN"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000033",
+   "field": "unp",
+   "raw": "615557531",
+   "fixed": "615556531",
+   "message": "УНП клиента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "account:BY02BPSB30121962763239336521",
+   "field": "accountNumber",
+   "raw": "BY02BPSB30121962763239336521",
+   "fixed": "BY31BPSB30121962763239336521",
+   "message": "Счёт клиента 2000000033: неверные контрольные цифры IBAN"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000034",
+   "field": "unp",
+   "raw": "925417324",
+   "fixed": "125411324",
+   "message": "УНП клиента: неверный первый знак УНП (код региона)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000034",
+   "field": "branch.bic",
+   "raw": null,
+   "fixed": "BPSBBY2X",
+   "message": "Пустой БИК филиала — взят БИК из nameBic того же банка"
+  },
+  {
+   "severity": "gap",
+   "entity": "client:2000000034",
+   "field": "accounts",
+   "raw": [],
+   "fixed": [],
+   "message": "У клиента нет открытых счетов — платежи и баланс недоступны"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000022",
+   "field": "balance.accountNumber",
+   "raw": "BY02BPSB30121962750139330011",
+   "fixed": "BY66BPSB30121962750139330012",
+   "message": "Строка баланса ссылается на счёт, которого нет в профиле клиента; сопоставлена со счётом профиля по порядку"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000030",
+   "field": "balance.accountNumber",
+   "raw": "BY02BPSB30121962750139330010",
+   "fixed": "BY12BPSB30121962750139330014",
+   "message": "Строка баланса ссылается на счёт, которого нет в профиле клиента; сопоставлена со счётом профиля по порядку"
+  },
+  {
+   "severity": "fixed",
+   "entity": "client:2000000030",
+   "field": "balance.accountNumber",
+   "raw": "BY03BPSB30121692710539330020",
+   "fixed": "BY97BPSB30121692710539330022",
+   "message": "Строка баланса ссылается на счёт, которого нет в профиле клиента; сопоставлена со счётом профиля по порядку"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-008",
+   "field": "counterparty_id",
+   "raw": "CP-007",
+   "fixed": "CP-008",
+   "message": "Повтор ID CP-007 со вторым счётом: по документам клиента 2000000030 это ООО Тета (УНП 200000108) — восстановлен CP-008"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-011",
+   "field": "counterparty_id",
+   "raw": "CP-010",
+   "fixed": "CP-011",
+   "message": "Повтор ID CP-010 со вторым счётом: по документам клиента 2000000031 это ООО Сигма (УНП 200000111) — восстановлен CP-011"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-001",
+   "field": "unp",
+   "raw": "200000101",
+   "fixed": "200020101",
+   "message": "УНП контрагента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-002",
+   "field": "unp",
+   "raw": "200000102",
+   "fixed": "200007102",
+   "message": "УНП контрагента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "demo",
+   "entity": "counterparty:CP-002",
+   "field": "account",
+   "raw": "BY02BPSB30121962750118273645",
+   "fixed": "BY02BPSB30121962750118273645",
+   "message": "Оставлено невалидным для демо проверки реквизитов: неверные контрольные цифры IBAN"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-003",
+   "field": "unp",
+   "raw": "200000103",
+   "fixed": "200004103",
+   "message": "УНП контрагента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-004",
+   "field": "unp",
+   "raw": "200000104",
+   "fixed": "200001104",
+   "message": "УНП контрагента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-005",
+   "field": "unp",
+   "raw": "200000105",
+   "fixed": "200009105",
+   "message": "УНП контрагента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-006",
+   "field": "unp",
+   "raw": "200000106",
+   "fixed": "200006106",
+   "message": "УНП контрагента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-007",
+   "field": "unp",
+   "raw": "200000107",
+   "fixed": "200003107",
+   "message": "УНП контрагента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-009",
+   "field": "unp",
+   "raw": "200000109",
+   "fixed": "200008109",
+   "message": "УНП контрагента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-011",
+   "field": "unp",
+   "raw": "200000111",
+   "fixed": "200008111",
+   "message": "УНП контрагента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-012",
+   "field": "unp",
+   "raw": "200000112",
+   "fixed": "200005112",
+   "message": "УНП контрагента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-013",
+   "field": "unp",
+   "raw": "200000113",
+   "fixed": "200002113",
+   "message": "УНП контрагента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-014",
+   "field": "unp",
+   "raw": "200000114",
+   "fixed": "200020114",
+   "message": "УНП контрагента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "counterparty:CP-015",
+   "field": "unp",
+   "raw": "200000115",
+   "fixed": "200007115",
+   "message": "УНП контрагента: неверная контрольная сумма УНП"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095196",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY98BPSB30121962750139350000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-003)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095197",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY98BPSB30121962750139350000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-003)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095198",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY49BPSB30121962750139360000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-004)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095199",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY49BPSB30121962750139360000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-004)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095200",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY97BPSB30121962750139370000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-005)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095201",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY97BPSB30121962750139370000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-005)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095202",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY48BPSB30121962750139380000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-006)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095203",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY48BPSB30121962750139380000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-006)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095204",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY96BPSB30121962750139390000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-007)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095205",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY96BPSB30121962750139390000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-007)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095206",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY47BPSB30121962750139400000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-008)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095207",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY47BPSB30121962750139400000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-008)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095208",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY95BPSB30121962750139410000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-009)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095209",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY95BPSB30121962750139410000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-009)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095210",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY46BPSB30121962750139420000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-010)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095211",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY46BPSB30121962750139420000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-010)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095212",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY94BPSB30121962750139430000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-011)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095213",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY94BPSB30121962750139430000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-011)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095214",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY45BPSB30121962750139440000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-012)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095215",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY45BPSB30121962750139440000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-012)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095216",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY93BPSB30121962750139450000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-013)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095217",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY93BPSB30121962750139450000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-013)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095218",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY44BPSB30121962750139460000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-014)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095219",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY44BPSB30121962750139460000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-014)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095220",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY92BPSB30121962750139470000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-015)"
+  },
+  {
+   "severity": "fixed",
+   "entity": "document:20095221",
+   "field": "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+   "raw": "BY02BPSB30121962750139330000",
+   "fixed": "BY92BPSB30121962750139470000",
+   "message": "Счёт получателя в документе не совпадает со справочником (CP-015)"
+  }
+ ]
+}

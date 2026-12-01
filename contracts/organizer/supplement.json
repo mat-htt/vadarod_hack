@@ -1,0 +1,33 @@
+{
+ "_note": "Данные команды поверх набора организаторов. Всё помечено origin=team и показывается в UI как «дополнено командой». Нужны для сценариев, которых нет в выдаче организаторов: поступления, регулярные платежи, документы в промежуточных статусах.",
+ "documents": [
+  {"id": 20095301, "clientId": 2000000020, "counterpartyId": "CP-003", "accountIndex": 0, "number": "2026120",
+   "date": "01.12.2026", "amount": "2300.00", "purpose": "Оплата по счету № 97 от 27.11.2026 за материалы",
+   "statusId": 17020, "stage": "antifraud", "hold": true,
+   "statusDescription": "Проверка банком: сумма выше обычной для этого получателя. Деньги зарезервированы на счёте и не списаны.",
+   "extra": {"COMMON_COLUMNS_DATE_RECEIVED": "01.12.2026 09:12:40"}},
+  {"id": 20095302, "clientId": 2000000020, "counterpartyId": "CP-001", "accountIndex": 1, "number": "2026117",
+   "date": "28.11.2026", "amount": "980.00", "purpose": "Оплата по договору № 12 от 02.11.2026 за товары, партия 3",
+   "statusId": 17060, "stage": "returned",
+   "statusDescription": "Банк получателя вернул платёж: реквизиты зачисления не прошли проверку. Сумма вернулась на счёт 30.11.2026.",
+   "extra": {"COMMON_COLUMNS_DATE_RECEIVED": "28.11.2026 11:40:05"}},
+  {"id": 20095303, "clientId": 2000000020, "counterpartyId": "CP-001", "accountIndex": 0, "number": "2026121",
+   "date": "30.11.2026", "amount": "640.00", "purpose": "Оплата по счету № 15 от 29.11.2026 за упаковку",
+   "statusId": 17010, "stage": "draft"}
+ ],
+ "statement": [
+  {"clientId": 2000000020, "accountIndex": 0, "date": "2026-11-05", "amount": "6200.00", "payer": "ООО Северный рынок", "purpose": "Оплата по договору поставки № 7"},
+  {"clientId": 2000000020, "accountIndex": 0, "date": "2026-11-14", "amount": "3850.00", "payer": "ООО ТехноДом", "purpose": "Оплата по счету № 31"},
+  {"clientId": 2000000020, "accountIndex": 1, "date": "2026-11-20", "amount": "4100.00", "payer": "ООО Северный рынок", "purpose": "Оплата по договору поставки № 7, этап 2"},
+  {"clientId": 2000000020, "accountIndex": 0, "date": "2026-11-26", "amount": "2750.00", "payer": "ООО Зелёный квартал", "purpose": "Предоплата по счету № 33"},
+  {"clientId": 2000000021, "accountIndex": 0, "date": "2026-11-18", "amount": "9400.00", "payer": "ООО ТехноДом", "purpose": "Оплата по договору № 5"}
+ ],
+ "rules": [
+  {"id": "rule-20-rent", "clientId": 2000000020, "counterpartyId": "CP-003", "accountIndex": 0, "amount": "1500.00",
+   "purpose": "Аренда склада, декабрь 2026", "interval": "monthly", "next_date": "2026-12-15", "state": "active"},
+  {"id": "rule-20-service", "clientId": 2000000020, "counterpartyId": "CP-001", "accountIndex": 0, "amount": "700.00",
+   "purpose": "Обслуживание оборудования", "interval": "monthly", "next_date": "2026-12-28", "state": "active"},
+  {"id": "rule-22-logistics", "clientId": 2000000022, "counterpartyId": "CP-006", "accountIndex": 0, "amount": "120.00",
+   "purpose": "Логистика, абонентская плата", "interval": "monthly", "next_date": "2026-12-10", "state": "active"}
+ ]
+}

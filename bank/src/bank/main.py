@@ -16,6 +16,8 @@ from pydantic import BaseModel, Field
 
 from bank.errors import STATUS, BankError
 from bank.store import Bank
+from bank.v1 import V1Bank
+from bank.v1_api import install as install_v1
 
 DEFAULT_DB = Path(__file__).resolve().parents[2] / "data" / "bank.db"
 NO_FAIL_PREFIXES = ("/admin", "/docs", "/openapi.json", "/health")
@@ -52,6 +54,8 @@ def create_app(db_path: Path | str | None = None, settings: Settings | None = No
     app = FastAPI(title="Mock-банк ИП", version="0.1.0",
                   description="Имитация банковского API для ассистента ИП. Все данные вымышлены.")
     app.state.bank = bank
+    app.state.v1 = V1Bank(bank._db, bank._lock, bank.settings)
+    install_v1(app, app.state.v1)
 
     @app.exception_handler(BankError)
     async def bank_error(_: Request, exc: BankError):
@@ -66,7 +70,7 @@ def create_app(db_path: Path | str | None = None, settings: Settings | None = No
 
     @app.middleware("http")
     async def injected_failure(request: Request, call_next):
-        if bank.fail_next and not request.url.path.startswith(NO_FAIL_PREFIXES):
+        if bank.fail_next and not request.url.path.startswith(NO_FAIL_PREFIXES + ("/api/v1",)):
             err = BankError(bank.fail_next)
             bank.fail_next = None
             return JSONResponse(err.body(), status_code=err.status)
