@@ -22,6 +22,9 @@ docker compose up -d --build
 Локальная модель по желанию: `docker compose --profile ollama up -d`.
 
 > Docker Desktop на Windows требует WSL2: `wsl --install` от администратора и перезагрузка.
+>
+> Проверено (Docker 29.10.1, Windows 11): все три сервиса `healthy`; порты 8000 и 8001 снаружи закрыты;
+> Playwright 10/10 на http://127.0.0.1:3572; платёж и чат сохранились после `up -d --build --force-recreate`.
 
 ## Запуск без Docker (разработка)
 
@@ -102,15 +105,14 @@ Desktop shell + MobileApp / PWA  ──same-origin /api (SSE)──▶  nginx (w
 ```powershell
 uv run pytest                          # 154 теста: банк, guard, композитор M01–M07, безопасность подтверждения, ошибки, NLU
 npm --prefix web run lint; npm --prefix web run build
-npm --prefix web run test:e2e          # Playwright на системном Edge; стенд должен работать (PW_BASE_URL, OPERATOR_TOKEN)
+npm --prefix web run test:e2e          # Playwright на системном Edge; стенд должен работать
+# против Docker: $env:PW_BASE_URL="http://127.0.0.1:3572"; $env:OPERATOR_TOKEN="<из .env>"
 ```
 
 Скриншоты e2e (1440, 1024, 390, 320): [docs/screenshots](docs/screenshots).
 
 ## Что не сделано или не проверено
 
-- **Docker-запуск на этой машине.** Compose-конфигурация проходит `docker compose config`, но демон Docker Desktop не стартует:
-  в Windows не установлен WSL2. Нужно `wsl --install` от администратора и перезагрузка, затем `docker compose up -d --build`.
 - В новом композиторе нет **F03** (пакетная оплата), **F04** (ЕРИП), **F05** (ФСЗН и налоги) и **F06** (аналитика с графиками).
   Они остались в прежнем агенте Эвиарта (`agent.app`, профиль Ковальчука) и в этот интерфейс не подключены.
 - Режимы `ollama` и `openai_compatible` проверены тестами с фальшивыми ответами, на реальной модели не прогонялись.
