@@ -51,15 +51,14 @@ export function PaymentStatus({ payment, pending }: { payment: Payment; pending:
   return <Status tone="waiting">{pending ? 'Черновик' : 'В истории'}</Status>;
 }
 
-export function PaymentSteps({ steps, compact = false }: { steps: OperationStep[]; compact?: boolean }) {
-  return <ol className={'payment-steps' + (compact ? ' steps-compact' : '')} aria-label="Шаги операции">
+export function PaymentSteps({ steps }: { steps: OperationStep[] }) {
+  return <ol className="payment-steps" aria-label="Шаги операции">
     {steps.map((step) => {
       const [label, Icon] = stepStatus[step.state];
       return <li key={step.title} className={'step-' + step.state}>
         <span className="step-marker"><Icon size={14} aria-hidden="true" /></span>
         <div><strong>{step.title}</strong><p>{step.detail}</p></div>
-        {!compact && <span className="step-label">{label}</span>}
-        {compact && <span className="sr-only">{label}</span>}
+        <span className="step-label">{label}</span>
       </li>;
     })}
   </ol>;

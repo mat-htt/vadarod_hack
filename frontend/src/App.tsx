@@ -7,7 +7,7 @@ import { FiberBackdrop } from './FiberBackdrop';
 import { Rules, type Rule, type RuleDraft } from './Rules';
 import type { TaskActivity } from './TaskProgress';
 import { CustomSelect, MobileSheet, Status, useCompactLayout } from './Ui';
-import { NavigationDock, Sidebar, Topbar, type WorkspacePage } from './Workspace';
+import { Sidebar, Topbar, WorkspaceNavigation, type WorkspacePage } from './Workspace';
 import {
   ApiError, idempotencyKey, money, request, type Action, type AdminPayment, type AuditRow,
   type ChatResult, type History, type Message, type Model, type Overview, type Recent, type Role, type Session, type TaxMode,
@@ -270,7 +270,7 @@ export function App() {
       <main className="main-panel">
         <header className="panel-heading">
           <div><span className="panel-icon">{page === 'chat' ? <Sparkles size={18} /> : page === 'admin' ? <Shield size={18} /> : <SettingsIcon size={18} />}</span>
-            <div>{page === 'chat' ? <h1>{title}</h1> : <strong>{title}</strong>}</div></div>
+            <div>{page === 'admin' ? <strong>{title}</strong> : <h1>{title}</h1>}</div></div>
           {overview?.stopped && <Status tone="info">ИИ остановлен</Status>}
           {compact && !isAdmin && account && <button type="button" className="mobile-balance"
             aria-label="Открыть остаток по счёту" onClick={() => setDetailsOpen(true)}>{money(account.balance)}</button>}
@@ -281,24 +281,25 @@ export function App() {
         {page === 'admin' && isAdmin && <Admin model={model} rows={rows} payments={payments} stopped={!!overview?.stopped}
           busy={busy} error={error} canReset={!!chatId} toggle={toggle} run={loadScenario} reset={reset}
           refresh={() => session && void run(() => refresh(session))} />}
-        {page === 'settings' && <section className="admin-column">
-          <header className="page-heading"><SettingsIcon size={25} /><div><h1>Настройки</h1><p>Параметры расчётов в демонстрационном банке.</p></div></header>
+        {page === 'settings' && <div className="admin-column settings-column">
           {error && <div className="chat-alert" role="alert"><Status tone="error" />{error}</div>}
-          <section className="admin-card">
-            <h2>Тип расчёта налога</h2>
-            <p>Выберите формулу, которая будет показана в ответе за квартал.</p>
-            <CustomSelect<TaxMode> className="tax-select mt-3" label="Тип расчёта налога" options={taxOptions}
+          <section className="admin-card tax-card">
+            <div><h2>Тип расчёта налога</h2>
+              <p>Выберите формулу, которая будет показана в ответе за квартал.</p></div>
+            <CustomSelect<TaxMode> className="tax-select" label="Тип расчёта налога" options={taxOptions}
               value={overview?.tax_mode || 'demo_income'} disabled={busy} onChange={changeTax} />
           </section>
           <Rules rules={rules} busy={busy} create={createRule} update={updateRule} open={(id) => void run(() => openChat(id))} />
-        </section>}
+        </div>}
       </main>
       {compact ? <MobileSheet open={detailsOpen} label={isAdmin ? 'Трассировка' : 'Сведения о счёте'}
         close={() => setDetailsOpen(false)}>{details}</MobileSheet>
         : <aside className={'rail ' + (isAdmin ? 'trace-desktop' : 'account-rail')}
-          aria-label={isAdmin ? 'Трассировка' : 'Сведения о счёте'}>{details}</aside>}
-      {!compact && <NavigationDock page={page} isAdmin={isAdmin} disabled={busy || !session} historyOpen={menu}
-        openHistory={() => setMenu(true)} newChat={newChat} navigate={navigate} />}
+          aria-label={isAdmin ? 'Трассировка' : 'Сведения о счёте'}>
+          <WorkspaceNavigation page={page} isAdmin={isAdmin} disabled={busy || !session} historyOpen={menu}
+            openHistory={() => setMenu(true)} newChat={newChat} navigate={navigate} />
+          <div className="rail-scroll">{details}</div>
+        </aside>}
     </div>
   </div>;
 }

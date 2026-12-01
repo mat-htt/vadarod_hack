@@ -24,19 +24,22 @@ test('баланс, выписка и крупнейшие плательщик�
   await open(page);
   const rail = page.getByRole('complementary', { name: 'Сведения о счёте' });
   await expect(rail.getByRole('list', { name: 'Недавние операции по счёту' }).getByRole('listitem')).toHaveCount(4);
-  await expect(page.locator('.navigation-dock')).toHaveCSS('width', '57px');
+  const nav = rail.getByRole('navigation', { name: 'Рабочее пространство' });
+  await expect(nav.getByRole('button', { name: 'Настройки' })).toBeVisible();
   const frame = await page.locator('.workspace').boundingBox();
   const chat = await page.locator('.main-panel').boundingBox();
   const details = await rail.boundingBox();
-  const navigation = await page.locator('.navigation-dock').boundingBox();
-  expect(frame?.x).toBe(100);
-  expect(chat && details && navigation && chat.x < details.x && details.x < navigation.x).toBe(true);
+  const navigation = await nav.boundingBox();
+  expect(frame?.x).toBe(16);
+  expect(frame?.width).toBe(1408);
+  expect(chat && details && navigation && chat.x + chat.width < details.x
+    && navigation.x >= details.x && navigation.x + navigation.width <= details.x + details.width).toBe(true);
   await expect(page.locator('.main-panel')).toHaveCSS('backdrop-filter', /blur/);
   await expect(rail.getByRole('progressbar', { name: 'Выполнено шагов' })).toHaveAttribute('aria-valuenow', '0');
   await expect(page.locator('.app-shell')).toHaveCSS('color-scheme', 'dark');
   await expect(page.locator('.fiber-canvas[data-renderer]')).toBeVisible();
   expect(await (await page.request.get('/api/health')).json()).toEqual({ status: 'ok' });
-  await expect.poll(() => page.locator('.composer-mascot').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(page.locator('.composer-dock img')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('desktop-welcome.png'), animations: 'disabled' });
   await page.getByRole('button', { name: 'Проверить баланс' }).click();
   await expect(page.getByText('На основном расчётном счёте доступно')).toBeVisible();
@@ -122,15 +125,15 @@ test('молчание, отказ, неизвестный получатель 
 test('аналитика и доступные состояния без зелёных цветов', async ({ page }, testInfo) => {
   await open(page);
   await page.screenshot({ path: testInfo.outputPath('desktop.png'), animations: 'disabled' });
+  await role(page, 'Администратор');
   await page.getByRole('button', { name: 'Примеры запросов' }).click();
   await page.getByRole('button', { name: 'Расходы по категориям' }).click();
   await expect(page.locator('.chart-track')).not.toHaveCount(0);
   await expect(page.locator('.chart-track > span').first()).toHaveCSS('background-color', 'rgb(216, 9, 87)');
-  await role(page, 'Администратор');
   await page.getByRole('button', { name: 'Администрирование' }).click();
   await expect(page.getByRole('heading', { name: 'Журнал аудита' })).toBeVisible();
   const trace = page.getByRole('complementary', { name: 'Трассировка' });
-  const timedCall = trace.locator('summary').filter({ hasText: 'get_recent_transactions' }).first();
+  const timedCall = trace.locator('summary').filter({ hasText: 'get_spending_categories' }).first();
   await expect(timedCall).toContainText('мс');
   await timedCall.click();
   await expect(trace.locator('details[open]').getByRole('heading', { name: 'Аргументы', exact: true })).toBeVisible();
@@ -181,13 +184,19 @@ test('правило с расписанием требует подтвержд
   await expect(page.locator('.balance')).toHaveText(prior);
 });
 
-test('кастомный выбор налога реагирует на клавиатуру и видимый фокус', async ({ page }) => {
+test('чёрные настройки, выбор налога с клавиатуры и видимый фокус', async ({ page }, testInfo) => {
   await open(page);
   const quick = page.getByRole('button', { name: 'Проверить баланс' });
   await quick.hover();
-  await expect(quick).toHaveCSS('background-color', 'rgb(67, 34, 56)');
+  await expect(quick).toHaveCSS('background-color', 'rgb(34, 18, 25)');
   await page.getByRole('button', { name: 'Настройки', exact: true }).click();
+  await expect(page.locator('.settings-column .admin-card')).toHaveCount(2);
+  for (const card of await page.locator('.settings-column .admin-card').all()) {
+    await expect(card).toHaveCSS('background-color', 'rgb(13, 13, 13)');
+  }
+  await page.screenshot({ path: testInfo.outputPath('desktop-settings.png'), animations: 'disabled' });
   const settings = page.getByRole('button', { name: 'Тип расчёта налога' });
+  await expect(settings).toHaveCSS('background-color', 'rgb(9, 9, 9)');
   await settings.focus();
   await settings.press('ArrowDown');
   const option = page.getByRole('option', { name: /С прибыли/ });
@@ -214,9 +223,10 @@ for (const [width, height] of [[375, 812], [390, 844], [768, 1024]]) {
     await send(page, 'Оплати ООО Вектор 100 рублей');
     const payment = page.getByRole('region', { name: 'Карточка платежа' });
     await expect(payment.getByRole('heading', { name: 'Цепочка действий' })).toBeVisible();
-    const mascot = await page.locator('.composer-mascot').boundingBox();
+    await expect(payment.getByRole('button', { name: 'Подтвердить', exact: true })).toBeEnabled();
     const composer = await page.locator('.composer').boundingBox();
-    expect(mascot && composer && Math.round(composer.x + composer.width) <= Math.round(mascot.x)).toBe(true);
+    await expect(page.locator('.composer-dock img')).toHaveCount(0);
+    expect(composer?.width).toBeGreaterThan(width * .9);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({ path: testInfo.outputPath('mobile-action.png'), animations: 'disabled' });
     const detailTrigger = page.getByRole('button', { name: 'Открыть бизнес-счёт' });

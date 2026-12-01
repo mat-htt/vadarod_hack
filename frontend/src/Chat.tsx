@@ -158,7 +158,6 @@ export function Chat({ messages, busy, error, stopped, state, conversationId, se
         </form>
         <p className="composer-note"><BadgeInfo size={13} /> Списание требует подтверждения</p>
       </div>
-      <img className="composer-mascot" src="/mascot.webp" alt="" width="162" height="162" />
     </div>
   </section>;
 }

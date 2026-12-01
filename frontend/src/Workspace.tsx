@@ -44,23 +44,23 @@ function recentTitle(item: Recent) {
   catch { return 'Диалог'; }
 }
 
-export function NavigationDock({ page, isAdmin, disabled, historyOpen, openHistory, newChat, navigate }: {
+export function WorkspaceNavigation({ page, isAdmin, disabled, historyOpen, openHistory, newChat, navigate }: {
   page: WorkspacePage; isAdmin: boolean; disabled: boolean; historyOpen: boolean; openHistory: () => void;
   newChat: () => void; navigate: (page: WorkspacePage) => void;
 }) {
   const sections = navigation.filter((item) => item.page !== 'admin' || isAdmin);
-  return <div className="dock-wrapper">
-    <nav className="navigation-dock" aria-label="Рабочее пространство">
-      <button className="dock-button dock-add" type="button" aria-label="Новый диалог" data-label="Новый диалог"
-        disabled={disabled} onClick={newChat}><Plus size={23} /></button>
-      <span className="dock-separator" aria-hidden="true" />
+  return <nav className="rail-navigation" aria-label="Рабочее пространство">
+    <button className="rail-new-chat" type="button" disabled={disabled} onClick={newChat}>
+      <Plus size={17} />Новый диалог
+    </button>
+    <div className="rail-nav-actions">
       {sections.map(({ page: target, label, icon: Icon }) =>
-        <button className="dock-button" key={target} type="button" aria-label={label} data-label={label}
-          aria-current={page === target ? 'page' : undefined} onClick={() => navigate(target)}><Icon size={20} /></button>)}
-      <button className="dock-button" type="button" aria-label="История диалогов" data-label="История диалогов"
-        aria-expanded={historyOpen} onClick={openHistory}><History size={21} /></button>
-    </nav>
-  </div>;
+        <button className="icon-button" key={target} type="button" aria-label={label} title={label}
+          aria-current={page === target ? 'page' : undefined} onClick={() => navigate(target)}><Icon size={17} /></button>)}
+      <button className="icon-button" type="button" aria-label="История диалогов" title="История диалогов"
+        aria-expanded={historyOpen} onClick={openHistory}><History size={17} /></button>
+    </div>
+  </nav>;
 }
 
 export function Sidebar({ page, isAdmin, busy, disabled, recent, chatId, newChat, navigate, openChat, historyOnly }: {

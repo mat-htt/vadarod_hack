@@ -50,6 +50,6 @@ export function TaskProgress(props: TaskProps) {
     <p className="task-caption" aria-live="polite">
       <span className={activity ? 'task-dot is-running' : 'task-dot'} aria-hidden="true" />{label}
     </p>
-    <PaymentSteps steps={steps} compact />
+    <PaymentSteps steps={steps} />
   </section>;
 }
