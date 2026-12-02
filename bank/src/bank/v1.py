@@ -47,6 +47,7 @@ CREATE TABLE IF NOT EXISTS v1_statement (
 CREATE TABLE IF NOT EXISTS v1_rules (
     id TEXT PRIMARY KEY, client_id INTEGER, counterparty_id TEXT, account TEXT, amount TEXT, purpose TEXT,
     interval TEXT, next_date TEXT, anchor_day INTEGER, state TEXT, origin TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS v1_rule_dependencies (rule_id TEXT PRIMARY KEY, parent TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS v1_rule_runs (rule_id TEXT, scheduled_date TEXT, doc_id INTEGER, PRIMARY KEY (rule_id, scheduled_date));
 CREATE TABLE IF NOT EXISTS v1_challenges (
     doc_id INTEGER, version INTEGER, doc_hash TEXT, code_hash TEXT, session TEXT, expires_at TEXT, used INTEGER,
@@ -57,7 +58,7 @@ CREATE TABLE IF NOT EXISTS v1_audit (
 CREATE TABLE IF NOT EXISTS v1_meta (key TEXT PRIMARY KEY, value TEXT);
 """
 TABLES = ("v1_clients", "v1_accounts", "v1_counterparties", "v1_documents", "v1_idem", "v1_statement",
-          "v1_rules", "v1_rule_runs", "v1_challenges", "v1_audit", "v1_meta")
+          "v1_rules", "v1_rule_dependencies", "v1_rule_runs", "v1_challenges", "v1_audit", "v1_meta")
 
 REQUIRED = {
     "COMMON_COLUMNS_CUSTOMER_ACCOUNT": "счёт списания", "COMMON_COLUMNS_AMOUNT": "сумма",
@@ -151,7 +152,7 @@ class V1Bank:
         return self.db.execute(sql, args).fetchall()
 
     def reset(self, dataset: Dataset | None = None) -> None:
-        ds = dataset or build()
+        ds = dataset or build(supplement_path=None)
         with self.lock:
             self.db.execute("BEGIN")
             for t in TABLES:
@@ -292,6 +293,13 @@ class V1Bank:
             scheduled = date.fromisoformat(rule["next_date"])
             if self._q("SELECT 1 FROM v1_rule_runs WHERE rule_id = ? AND scheduled_date = ?", (rule["id"], rule["next_date"])):
                 continue
+            dependency = self._q("SELECT parent FROM v1_rule_dependencies WHERE rule_id = ?", (rule["id"],))
+            if dependency and not self._q(
+                "SELECT 1 FROM v1_rule_runs r JOIN v1_documents d ON d.id=r.doc_id "
+                "WHERE r.rule_id=? AND r.scheduled_date=? AND d.status_id=17041",
+                (dependency[0]["parent"], rule["next_date"])
+            ):
+                continue
             cp = self.counterparty(rule["client_id"], rule["counterparty_id"])
             doc_id = self._new_document(rule["client_id"], "INTERNET_CLIENT", 30700047, origin="rule", rule_id=rule["id"])
             fields = _payment_fields(cp, rule["account"], rule["amount"], rule["purpose"])
@@ -428,7 +436,7 @@ class V1Bank:
                 for r in self._q(sql + " ORDER BY date DESC, seq DESC", args)]
 
     def rules(self, client_id: int) -> list[dict]:
-        return [dict(r) for r in self._q("SELECT * FROM v1_rules WHERE client_id = ? ORDER BY next_date", (client_id,))]
+        return [dict(r) for r in self._q("SELECT r.*, dep.parent AS depends_on FROM v1_rules r LEFT JOIN v1_rule_dependencies dep ON dep.rule_id=r.id WHERE client_id = ? ORDER BY next_date", (client_id,))]
 
     # --- идемпотентность --------------------------------------------------------------
     def idem(self, key: str | None, scope: str, payload: dict, fn):
@@ -674,13 +682,22 @@ class V1Bank:
             raise V1Error(422, "RULE_DATE_PAST", "Первый запуск правила — сегодня или позже")
         if body.get("interval") not in ("weekly", "monthly"):
             raise V1Error(400, "INVALID_REQUEST", "interval: weekly или monthly")
-        account = body.get("account") or self.client(client_id)["accounts"][0]
+        accounts = self.client(client_id)["accounts"]
+        account = body.get("account") or next(iter(accounts), None)
+        if account not in accounts:
+            raise V1Error(422, "ACCOUNT_NOT_OWNED", "Выберите собственный счёт")
+        parent = body.get("dependsOn")
+        if parent and not self._q("SELECT 1 FROM v1_rules WHERE id=? AND client_id=? AND interval=? AND next_date=?",
+                                  (parent, client_id, body["interval"], start.isoformat())):
+            raise V1Error(422, "RULE_DEPENDENCY", "Для связанных правил выберите одинаковую дату и периодичность")
         rule_id = "rule-" + secrets.token_hex(4)
         with self.lock:
             self.db.execute("INSERT INTO v1_rules VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                             (rule_id, client_id, cp["counterparty_id"], account, to_str(body["amount"]),
                              body["purpose"][:200], body["interval"], start.isoformat(), start.day, "pending", "user",
                              now().isoformat()))
+            if parent:
+                self.db.execute("INSERT INTO v1_rule_dependencies VALUES (?,?)", (rule_id, parent))
             self.audit(request_id, client_id, "rule.create", f"rule:{rule_id}", "pending",
                        {"amount": to_str(body["amount"]), "interval": body["interval"], "start": start.isoformat()})
         return next(r for r in self.rules(client_id) if r["id"] == rule_id)

@@ -1,9 +1,11 @@
 import { ArrowUp, ChevronDown, HelpCircle, Plus, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../api';
 import type { AgentEvent, ConfirmCard as Card, DocView, Option, Step } from '../api';
-import { fmtTime, SUGGESTIONS } from '../i18n';
+import { traceLabel, fmtTime, SUGGESTIONS } from '../i18n';
 import { useApp } from '../state';
 import { ConfirmCard, DocCard, ErrorCard, ExplanationCard, ForecastCard, ListCard, RuleCard, StatusCard } from '../ui/cards';
+import { Voice } from '../ui/Voice';
 import { ErrorBox } from '../ui/kit';
 
 interface RunView { id: string; user?: string; events: AgentEvent[] }
@@ -28,7 +30,7 @@ function groupRuns(events: AgentEvent[]): RunView[] {
 }
 
 function Steps({ run }: { run: RunView }) {
-  const { t, setDetail } = useApp();
+  const { t, setDetail, locale } = useApp();
   const steps = run.events.filter(e => e.type === 'step') as unknown as (Step & AgentEvent)[];
   const plan = run.events.find(e => e.type === 'plan');
   const [open, setOpen] = useState(false);
@@ -47,12 +49,12 @@ function Steps({ run }: { run: RunView }) {
           {plan && <li className="plan">{(plan.steps as string[]).join(' → ')}</li>}
           {steps.map(s => (
             <li key={s.step_id}>
-              <button className={`step st-${s.status}`} onClick={() => setDetail({ kind: 'step', step: s, runId: run.id })}>
-                <span className={`kind k-${s.kind}`}>{s.kind}</span>
-                <span className="st-title">{s.title}</span>
-                <span className="st-sum">{s.summary}</span>
+              <details><summary className={`step st-${s.status}`} onClick={() => setDetail({ kind: 'step', step: s, runId: run.id })}>
+                <span className={`kind k-${s.kind}`}>{traceLabel(s.kind, locale)}</span>
+                <span className="st-title">{traceLabel(s.title, locale)}</span>
+                <span className="st-sum">{traceLabel(s.summary, locale)}</span>
                 {s.ms !== undefined && <span className="ms">{s.ms} ms</span>}
-              </button>
+              </summary><div className="step-evidence">{s.ref && <code>{s.ref}</code>}{s.detail && <p>{s.detail}</p>}{s.request_id && <small>ID · {s.request_id}</small>}{s.checks?.map((check,i) => <p key={i}>{check.ok ? "✓" : "!"} {check.text}</p>)}</div></details>
             </li>
           ))}
         </ol>
@@ -63,6 +65,13 @@ function Steps({ run }: { run: RunView }) {
 
 function RunBlock({ run, cardState, last }: { run: RunView; cardState: Map<number, string>; last: boolean }) {
   const { send, busy, online, locale, t } = useApp();
+  const [why, setWhy] = useState<AgentEvent>();
+  const [whyError, setWhyError] = useState('');
+  const explain = async () => {
+    if (why) { setWhy(undefined); return; }
+    try { setWhy(await api<AgentEvent>('/explanations/'+encodeURIComponent(run.id))); }
+    catch (e) { setWhyError((e as Error).message); }
+  };
   const ts = run.events[0]?.ts;
   return (
     <div className="run">
@@ -105,6 +114,9 @@ function RunBlock({ run, cardState, last }: { run: RunView; cardState: Map<numbe
           default: return null;
         }
       })}
+      {run.events.some(e => e.type === 'done' || e.type === 'confirm_update') && !run.events.some(e => e.type === 'explanation') && <button className="chip-btn" onClick={() => void explain()}><HelpCircle size={14}/>{t.why}</button>}
+      {why && <ExplanationCard ev={why}/>}
+      {whyError && <p role="status">{whyError}</p>}
       {ts && <time className="ts">{fmtTime(ts, locale)}{run.events.some(e => e.type === 'done') ? '' : ' · ' + t.loading}</time>}
     </div>
   );
@@ -142,6 +154,7 @@ export function Assistant() {
         <div ref={end} />
       </div>
       <form className="composer" onSubmit={e => { e.preventDefault(); submit(); }} data-conv={convId || ''}>
+        <Voice onText={v => setText(current => [current,v].filter(Boolean).join(" "))}/>
         <textarea value={text} rows={1} maxLength={2000} placeholder={t.chatPlaceholder} aria-label={t.chatPlaceholder}
           onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } }} />
         <button type="submit" className="send" disabled={!text.trim() || busy || !online} aria-label={t.send}><ArrowUp size={20} /></button>

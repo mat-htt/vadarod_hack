@@ -1,20 +1,37 @@
 // Карточки событий агента: подтверждение, документ, статус «где деньги», прогноз, списки, объяснение, ошибка.
 import { AlertTriangle, CheckCircle2, ChevronRight, CircleDot, FileText, Lock, ShieldCheck, XCircle } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { api } from "../api";
 import type { AgentEvent, ConfirmCard as Card, DocView, Option } from '../api';
 import { fmtDate, fmtMoney, iban4, short } from '../i18n';
 import { useApp } from '../state';
 import { Row, StatusChip } from './kit';
 
 export function ConfirmCard({ card, state }: { card: Card; state?: string }) {
-  const { t, locale, confirm, cancel, online, go, setDetail } = useApp();
+  const { t, locale, confirm, cancel, online, convId, go, setDetail } = useApp();
   const [busy, setBusy] = useState<'' | 'ok' | 'no'>('');
   const [result, setResult] = useState<{ ok: boolean; message: string }>();
   const final = state && state !== 'awaiting_confirmation' ? state : undefined;
-  const expired = !final && new Date(card.expires_at).getTime() < Date.now();
+  const [sms, setSms] = useState('');
+  const [entered, setEntered] = useState('');
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    if (final || Date.parse(card.expires_at) <= Date.now()) return;
+    const timer = window.setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [card.expires_at, final]);
+  const receive = async () => {
+    try {
+      const result = await api<{code:string}>('/payments/demo-sms', {method:'POST', json:{
+        conversation_id:card.conversation_id || convId, document_id:card.document_id, version:card.version, document_hash:card.document_hash
+      }});
+      setSms(result.code);
+    } catch (error) { setResult({ok:false, message:(error as Error).message}); }
+  };
+  const expired = !final && new Date(card.expires_at).getTime() <= clock;
   const act = async (kind: 'ok' | 'no') => {
     setBusy(kind);
-    const r = kind === 'ok' ? await confirm(card) : await cancel(card);
+    const r = kind === 'ok' ? await confirm({...card, sms_code:entered}) : await cancel(card);
     setResult(r); setBusy('');
   };
   const labels: Record<string, string> = { accepted: t.accepted, cancelled: t.cancelled, expired: t.expired, rejected: t.rejectedS };
@@ -52,8 +69,12 @@ export function ConfirmCard({ card, state }: { card: Card; state?: string }) {
       {!final && !result?.ok && !expired && (
         <>
           <p className="hint"><Lock size={13} aria-hidden="true" />{t.confirmHint} {t.expiresIn} {new Date(card.expires_at).toLocaleTimeString(locale === 'en' ? 'en' : 'ru-BY', { hour: '2-digit', minute: '2-digit' })}</p>
+          <p className="mono">{Math.max(0, Math.ceil((Date.parse(card.expires_at)-clock)/1000))} s</p>
+          {sms ? <><aside className="sms-notice" role="status"><b>SMS · {t.demo}</b><p>№{card.number} · {fmtMoney(card.amount, locale)} · <strong>{sms}</strong></p></aside>
+            <label>SMS<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={entered} onChange={e => setEntered(e.target.value.replace(/[^0-9]/g,''))}/></label></> :
+            <button className="btn btn-ghost" onClick={() => void receive()}>SMS · {t.demo}</button>}
           <div className="actions">
-            <button className="btn btn-primary" disabled={!!busy || !online} onClick={() => void act('ok')}>{busy === 'ok' ? '…' : t.confirmDemo}</button>
+            <button className="btn btn-primary" disabled={!!busy || !online || entered.length !== 6} onClick={() => void act('ok')}>{busy === 'ok' ? '…' : t.confirmDemo}</button>
             <button className="btn btn-ghost" disabled={!!busy || !online} onClick={() => void act('no')}>{t.cancel}</button>
           </div>
         </>
@@ -113,6 +134,7 @@ interface Forecast { mode: string; balance: string; left: string; known?: string
 
 export function ForecastCard({ f }: { f: Forecast }) {
   const { t, locale } = useApp();
+  const [extra,setExtra] = useState('');
   const neg = Number(f.left) < 0;
   const max = Math.max(Number(f.balance), ...(f.debits || []).map(d => Number(d.amount)), 1);
   return (
@@ -136,6 +158,8 @@ export function ForecastCard({ f }: { f: Forecast }) {
           ))}
         </div>
       )}
+      <details><summary>Что если добавить расход?</summary><label>Дополнительное списание, BYN<input type="number" min="0" step=".01" value={extra} onChange={e=>setExtra(e.target.value)}/></label>
+      {extra && Number(extra)>=0 && <p>{fmtMoney(f.left,locale)} − {fmtMoney(extra,locale)} = <b>{fmtMoney(((Math.round(Number(f.left)*100)-Math.round(Number(extra)*100))/100).toFixed(2),locale)}</b></p>}</details>
       {!!f.assumptions?.length && <details><summary>{t.assumptions}</summary><ul>{f.assumptions.map((a, i) => <li key={i}>{a}</li>)}</ul></details>}
       {!!f.gaps?.length && <details><summary>{t.gaps}</summary><ul>{f.gaps.map((a, i) => <li key={i}>{a}</li>)}</ul></details>}
     </section>
@@ -189,6 +213,9 @@ export function ExplanationCard({ ev }: { ev: AgentEvent }) {
             <span>{f.text}</span>{f.ref && <code>{f.ref}</code>}</button></li>
         ))}
       </ul>
+      {!!(ev.decision || ev.summary) && <p>{String(ev.decision || ev.summary)}</p>}
+      {(['assumptions','gaps'] as const).map(k => Array.isArray(ev[k]) && ev[k].length > 0 && <div key={k}><b>{t[k]}</b><ul>{(ev[k] as string[]).map((v,i) => <li key={i}>{v}</li>)}</ul></div>)}
+      {!!ev.clarify_reason && <p>{String(ev.clarify_reason)}</p>}
       {!!ev.formula && <p className="mono formula">{t.formula}: {String(ev.formula)}</p>}
     </section>
   );

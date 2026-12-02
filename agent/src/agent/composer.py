@@ -228,14 +228,15 @@ class Composer:
             try:
                 model_intent = self.nlu.parse(message, self.today, awaiting)
                 ms = round((time.perf_counter() - started) * 1000)
+                decision = _verify_model_slots(model_intent, scripted, message)
                 info = self.nlu.describe()
-                run.pre.append(run.step("llm", "intent", f"{model_intent.name} · {info.get('model')}", ms=ms,
+                run.pre.append(run.step("llm", "intent", f"{model_intent.name} → {decision.name} · {info.get('model')}", ms=ms,
                                         detail=f"provider={info['provider']} model={info.get('model')} prompt={PROMPT_VERSION}"))
                 self.store.log("llm", "parse_intent", run_id=run.id, conv_id=run.conv["id"], ms=ms,
                                client_id=run.session["client_id"], result=model_intent.name,
-                               data={"provider": info["provider"], "model": info.get("model"),
+                               data={"provider": info["provider"], "model": info.get("model"), "selected_intent": decision.name,
                                      "tokens": getattr(self.nlu, "last_tokens", None)})
-                return _verify_model_slots(model_intent, scripted, message)
+                return decision
             except Exception as exc:  # noqa: BLE001
                 ms = round((time.perf_counter() - started) * 1000)
                 run.pre.append(run.step("llm", "intent", run.t("err.MODEL_UNAVAILABLE"), "warn", ms=ms,
@@ -290,6 +291,10 @@ class Composer:
         yield from self.dispatch(run, name, slots)
 
     def dispatch(self, run: Run, name: str, slots: dict) -> Iterator[dict]:
+        context = run.conv.get("context", {})
+        if name == "unknown" and slots.get("period") and context.get("last_cp_id") and context.get("last_intent") == "find_payment":
+            name = "find_payment"
+            slots["counterparty_id"] = context["last_cp_id"]
         flows = {
             "find_payment": self.find_payment, "repeat_payment": self.repeat_payment, "new_payment": self.new_payment,
             "forecast": self.forecast, "where_money": self.where_money, "balance": self.balance,
@@ -302,10 +307,24 @@ class Composer:
             yield from flow(run, slots)
         elif name in ("help", "greeting"):
             run.exp.summary = run.t("help")
-            yield run.say(run.t("help"), suggestions=self.suggestions(run.locale))
+            greeting = {"ru": "Здравствуйте! ", "be": "Вітаю! ", "en": "Hello! "}[run.locale] if name == "greeting" else ""
+            visits = run.conv["context"].get("help_visits", 0)
+            run.conv["context"]["help_visits"] = visits + 1
+            reply = run.t("help")
+            if visits % 2:
+                reply = {"ru": "Могу проверить остаток, найти операцию в выписке или подготовить платёж. С чего начнём?",
+                         "be": "Магу праверыць астатак, знайсці аперацыю або падрыхтаваць плацёж. З чаго пачнём?",
+                         "en": "I can check your balance, find a transaction or prepare a payment. What would you like to do?"}[run.locale]
+            run.exp.summary = greeting + reply
+            yield run.say(run.exp.summary, suggestions=self.suggestions(run.locale))
         else:
-            run.exp.summary = run.t("unknown")
-            yield run.say(run.t("unknown"), suggestions=self.suggestions(run.locale))
+            choices = self.suggestions(run.locale)
+            example = choices[run.conv["context"].get("unknown_visits", 0) % len(choices)]
+            run.conv["context"]["unknown_visits"] = run.conv["context"].get("unknown_visits", 0) + 1
+            run.exp.summary = {"ru": f"Какую банковскую задачу вы хотите решить? Например: «{example}».",
+                               "be": f"Якую банкаўскую задачу вы хочаце вырашыць? Напрыклад: «{example}».",
+                               "en": f"What banking task can I help with? For example: “{example}”."}[run.locale]
+            yield run.say(run.exp.summary, suggestions=choices)
 
     def suggestions(self, locale: str) -> list[str]:
         return {"ru": ["Найди мой последний платёж поставщику", "Хватит ли денег до конца месяца?", "Где мои деньги?",
@@ -442,6 +461,7 @@ class Composer:
         call = run.bank.last
         ptxt = period_text(period, run.locale)
         if not docs:
+            run.conv["context"].pop("last_doc_id", None)
             text = run.t("find.empty", name=cp["name"], period=ptxt)
             run.exp.summary = text
             run.exp.gaps.append(text)
@@ -899,7 +919,7 @@ class Composer:
 
     def forecast14(self, run: Run, client: dict, balances: list[dict]) -> Iterator[dict]:
         today = self.today
-        start = today - timedelta(days=7)
+        start = today - timedelta(days=6)
         lines = []
         for iban in client["accounts"]:
             lines += (yield from run.api("GET statement", run.bank.statement, iban, start.isoformat(), today.isoformat()))
@@ -1193,10 +1213,12 @@ class Composer:
                 try:
                     doc = bank.document(doc_id)
                 except BankV1Error:
-                    self.store.force_confirmation_state(doc_id, version, "awaiting")
-                    return {"ok": False, "status": 503, "code": "BANK_UNAVAILABLE",
-                            "message": run.t("err.BANK_UNAVAILABLE", code=f"HTTP {exc.status}", what=run.t("what.sign"),
-                                             changed=run.t("err.changed_nothing"))}
+                    self.store.force_confirmation_state(doc_id, version, "unverified")
+                    text = {"ru": "Банк не подтвердил итог операции. Откройте документ и сверьте статус перед следующим действием.",
+                            "be": "Вынік невядомы. Праверце стан дакумента ў банку.",
+                            "en": "Outcome unknown. Check the document status before taking further action."}[locale]
+                    self._card_update(run, conv, doc_id, "unverified", text)
+                    return {"ok": False, "status": 503, "code": "OUTCOME_UNKNOWN", "message": text}
                 sid = doc["status"]["id"]
                 if sid in (17020, 17041):
                     return self._accepted(run, conv, session, doc, rec, reconciled=True)
@@ -1230,11 +1252,21 @@ class Composer:
         conv["pending"] = None
         conv["state"] = "submitted"
         view = self.doc_view(run, doc)
+        self.store.start_run(run.id, conv["id"], "confirmation", "bank", None, PROMPT_VERSION)
+        run.exp.summary = run.exp.decision = text
+        run.exp.facts.append({"text": f"№{view['number']} · {view['counterparty']} · {run.money(view['amount'])} · {view['status']}", "doc_id": rec["doc_id"]})
+        run.exp.steps.append({"kind":"guard", "title": {"ru":"Пользователь подтвердил платёж", "be":"Карыстальнік пацвердзіў плацёж", "en":"User confirmed payment"}[run.locale]})
+        self.store.finish_run(run.id, "done", run.exp.to_json(), 0)
         self._card_update(run, conv, rec["doc_id"], "accepted", text, document=view)
         self.store.save_conversation(conv)
         return {"ok": True, "status": 200, "document": view, "message": text}
 
     def _card_update(self, run: Run, conv: dict, doc_id: int, status: str, text: str, **extra) -> None:
+        if status != "accepted":
+            self.store.start_run(run.id, conv["id"], "confirmation", "bank", None, PROMPT_VERSION)
+            run.exp.summary = run.exp.decision = text
+            run.exp.facts.append({"text": f"№{doc_id} · {status}", "doc_id": doc_id})
+            self.store.finish_run(run.id, "done", run.exp.to_json(), 0)
         run.ev("confirm_update", document_id=doc_id, status=status, **extra)
         run.ev("message", text=text)
         conv["state"] = {"accepted": "submitted", "expired": "expired", "rejected": "rejected"}.get(status, conv.get("state"))
@@ -1242,7 +1274,7 @@ class Composer:
 
     def cancel(self, session: dict, conv: dict, doc_id: int, version: int, locale: str) -> dict:
         rec = self.store.confirmation(doc_id, version)
-        if not rec or rec["session_id"] != session["id"]:
+        if not rec or rec["session_id"] != session["id"] or rec["conv_id"] != conv["id"]:
             return {"ok": False, "status": 403, "code": "FORBIDDEN", "message": "Черновик не принадлежит этой сессии"}
         if not self.store.set_confirmation_state(doc_id, version, "cancelled"):
             return {"ok": False, "status": 409, "code": "ALREADY_" + rec["state"].upper(), "message": rec["state"]}
@@ -1360,22 +1392,17 @@ def _status_actions(v: dict, locale: str) -> list[dict]:
 
 def _verify_model_slots(model: Intent, scripted: Intent, message: str) -> Intent:
     """Числам и реквизитам от модели не доверяем: сумма должна реально быть в тексте пользователя."""
-    slots = dict(model.slots)
-    amt = slots.get("amount")
-    if amt:
-        real = parse_amount(message, loose=True)
-        if not real or money(real["value"]) != money(str(amt.get("value", "0")).replace(",", ".") or "0"):
-            slots.pop("amount", None)
-            if scripted.slots.get("amount"):
-                slots["amount"] = scripted.slots["amount"]
-        else:
-            slots["amount"] = real
-    for key in ("unp", "iban"):
-        if slots.get(key) and slots[key] not in message.replace(" ", ""):
-            slots.pop(key)
-    hint = slots.pop("recipient", None)
-    if hint:
-        slots["recipient_hint"] = _EN_NAMES.get(hint.casefold(), hint)
-    for k, v in scripted.slots.items():
-        slots.setdefault(k, v)
+    # Deterministic matches also retain the exact sign, currency and period from the user's text.
+    if scripted.name != "unknown":
+        return scripted
+    slots = dict(scripted.slots)
+    amount = parse_amount(message, loose=True)
+    if amount and model.slots.get("amount"):
+        slots["amount"] = amount
+    recipient = model.slots.get("recipient")
+    if isinstance(recipient, str) and recipient.casefold() in message.casefold():
+        slots["recipient_hint"] = _EN_NAMES.get(recipient.casefold(), recipient)
+    purpose = model.slots.get("purpose")
+    if isinstance(purpose, str) and purpose in message:
+        slots["purpose"] = purpose
     return Intent(model.name, model.confidence, slots, model.lang or scripted.lang, ["model"] + model.matched)

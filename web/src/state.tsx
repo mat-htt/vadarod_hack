@@ -171,7 +171,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const conv = card.conversation_id || convId;
     try {
       const r = await api<{ message: string }>(path, { method: 'POST', json: {
-        conversation_id: conv, document_id: card.document_id, version: card.version, document_hash: card.document_hash, locale } });
+        conversation_id: conv, document_id: card.document_id, version: card.version, document_hash: card.document_hash, sms_code: card.sms_code, locale } });
       return { ok: true, message: r.message };
     } catch (e) {
       return { ok: false, message: (e as ApiError).message };
@@ -181,7 +181,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [online, convId, locale, t, loadConv, refresh]);
 
-  const reconnect = useCallback(async () => { setOnline(navigator.onLine); await refresh(); }, [refresh]);
+  const reconnect = useCallback(async () => {
+    setOnline(navigator.onLine);
+    try {
+      if (!session) setSession(await api<Session>('/session'));
+      await refresh();
+    } catch (e) { setOverviewError((e as Error).message); }
+  }, [session, refresh]);
 
   const value = useMemo<Ctx>(() => ({
     session, locale, t, overview, overviewError, meta, online, serviceOk, route, go, conversations, convId, events, busy, chatError,

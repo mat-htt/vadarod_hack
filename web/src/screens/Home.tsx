@@ -12,7 +12,7 @@ export function Home() {
   const [lines, setLines] = useState<StatementLine[]>();
   const [err, setErr] = useState<string>();
   const [sheet, setSheet] = useState<'' | 'req' | 'stmt'>('');
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState('');
   const account = overview?.accounts[acc];
 
   useEffect(() => {
@@ -26,6 +26,23 @@ export function Home() {
   if (overviewError && !overview) return <div className="screen"><ErrorBox text={overviewError} onRetry={() => void refresh()} /></div>;
   if (!overview) return <div className="screen"><Loading /></div>;
 
+  const copy = async (value: string, label: string) => {
+    try { await navigator.clipboard.writeText(value); setCopied(t.copied + ' · ' + label); }
+    catch { setCopied(locale === 'en' ? 'Copy unavailable' : 'Выделите значение и скопируйте вручную'); }
+  };
+  const pdf = async () => {
+    try {
+      const [{default:writer},{default:fonts}] = await Promise.all([import('pdfmake/build/pdfmake'),import('pdfmake/build/vfs_fonts')]);
+      writer.addVirtualFileSystem(fonts);
+      writer.createPdf({pageSize:'A4',pageMargins:[30,36,30,36],defaultStyle:{fontSize:9},
+        content:[{text:t.statement,fontSize:21,bold:true,color:'#175538',margin:[0,0,0,8]},
+          overview.client.name,account?.iban || '',{text:t.demo,margin:[0,4,0,12]},
+          {table:{headerRows:1,widths:[62,'*','*',70],body:[
+            [locale === 'en' ? 'Date' : 'Дата',t.payee,t.purpose,'BYN'],
+            ...(lines || []).map(l=>[fmtDate(l.date,locale),l.counterparty,l.purpose,(l.direction==='out'?'−':'+')+fmtMoney(l.amount,locale)])]},layout:'lightHorizontalLines'}]
+      }).download('statement-'+(account?.iban.slice(-4) || '')+'.pdf');
+    } catch (error) { setErr((error as Error).message); }
+  };
   const csv = () => {
     const rows = [['date', 'direction', 'amount', 'counterparty', 'unp', 'purpose'], ...(lines || []).map(l => [l.date, l.direction, l.amount, l.counterparty, l.unp || '', l.purpose])];
     const blob = new Blob(['﻿' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(';')).join('\n')], { type: 'text/csv' });
@@ -56,7 +73,7 @@ export function Home() {
             {Number(account?.reserved) > 0 && <span className="reserved">{t.reserved} {fmtMoney(account?.reserved, locale)}</span>}
           </div>
           <div className="acc-iban mono">{iban4(account?.iban)}</div>
-          <small className="acc-note">{t.acceptTime}</small>
+
         </section>
       )}
 
@@ -106,14 +123,14 @@ export function Home() {
       </section>
 
       <Sheet open={sheet === 'req'} title={t.requisites} onClose={() => setSheet('')}>
-        <Row label={overview.client.type} value={overview.client.name} />
-        <Row label={t.unp} value={overview.client.unp} mono />
-        <Row label="IBAN" value={iban4(account?.iban)} mono />
-        <Row label={t.bank} value={overview.client.bank} />
-        <p className="hint">{t.demoNote}</p>
-        <button className="btn btn-primary" onClick={() => { void navigator.clipboard?.writeText(reqText); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>
-          <Copy size={16} aria-hidden="true" />{copied ? t.copied : t.copy}
-        </button>
+        {[[overview.client.type, overview.client.name], [t.unp, overview.client.unp], ['IBAN', account?.iban], [t.bank, overview.client.bank]].map(([label, value]) => value && (
+          <div className="req-row" key={label}>
+            <Row label={String(label)} value={value} mono={label === 'IBAN' || label === t.unp} />
+            <button className="icon-btn" aria-label={t.copy + ' · ' + label} onClick={() => void copy(String(value), String(label))}><Copy size={16}/></button>
+          </div>
+        ))}
+        <p className="hint" role="status">{copied || t.demoNote}</p>
+        <button className="btn btn-primary" onClick={() => void copy(reqText, t.requisites)}><Copy size={16}/>{t.copy} · {t.requisites}</button>
       </Sheet>
       <Sheet open={sheet === 'stmt'} title={t.statement} onClose={() => setSheet('')}>
         <p className="hint">{short(account?.iban)} · {lines?.length || 0}</p>
@@ -122,7 +139,7 @@ export function Home() {
         </div>
         <div className="actions">
           <button className="btn btn-primary" onClick={csv}><Download size={16} aria-hidden="true" />{t.exportCsv}</button>
-          <button className="btn btn-ghost" onClick={() => window.print()}>{t.print}</button>
+          <button disabled={!lines} className="btn btn-ghost" onClick={() => void pdf()}><Download size={16}/>PDF</button>
         </div>
       </Sheet>
     </div>

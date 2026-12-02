@@ -62,21 +62,23 @@ export function OfflineBanner() {
 // Доступная шторка: фокус внутрь, Esc и аппаратная «Назад» закрывают, фокус возвращается.
 export function Sheet({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   const prev = useRef<Element | null>(null);
   useEffect(() => {
     if (!open) return;
     prev.current = document.activeElement;
     ref.current?.focus();
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current(); };
     history.pushState({ sheet: true }, '');
-    const pop = () => onClose();
+    const pop = () => closeRef.current();
     addEventListener('keydown', key); addEventListener('popstate', pop);
     return () => {
       removeEventListener('keydown', key); removeEventListener('popstate', pop);
       if (history.state?.sheet) history.back();
       (prev.current as HTMLElement | null)?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="sheet-layer" onClick={onClose}>

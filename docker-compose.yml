@@ -24,7 +24,7 @@ services:
       ABS_DELAY_SECONDS: ${ABS_DELAY_SECONDS:-6}
       TZ: Europe/Minsk
     volumes:
-      - bank-data:/data
+      - organizer-bank-data:/data
     expose: ["8001"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=2)"]
@@ -52,7 +52,7 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
       TZ: Europe/Minsk
     volumes:
-      - agent-data:/data
+      - organizer-agent-data:/data
     expose: ["8000"]
     extra_hosts:
       - "host.docker.internal:host-gateway"   # локальная модель на этом компьютере (LM Studio / Ollama)
@@ -83,6 +83,23 @@ services:
       timeout: 3s
       retries: 20
 
+  speech:
+    build: ./docker/speech
+    expose: ["8081"]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+
+  llm:
+    restart: unless-stopped
+    image: ghcr.io/ggml-org/llama.cpp:server
+    profiles: ["qwen"]
+    environment:
+      LLAMA_CACHE: /models
+    command: ["-hf", "Qwen/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M", "--alias", "qwen-local", "--host", "0.0.0.0", "--port", "8080", "-c", "2048"]
+    volumes:
+      - qwen-cache:/models
+    expose: ["8080"]
+
   # Необязательная локальная модель: docker compose --profile ollama up -d
   ollama:
     image: ollama/ollama:latest
@@ -98,6 +115,7 @@ services:
       retries: 30
 
 volumes:
-  bank-data:
-  agent-data:
+  organizer-bank-data:
+  organizer-agent-data:
   ollama-models:
+  qwen-cache:

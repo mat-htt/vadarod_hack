@@ -38,6 +38,7 @@ export interface DocView {
   money_location?: string; timeline?: { label: string; state: string }[]; actions?: { kind: string; label: string; document_id?: number; choice?: string }[];
 }
 export interface ConfirmCard {
+  sms_code?: string;
   document_id: number; number: string; version: number; document_hash: string; expires_at: string;
   payer: { account: string; currency: string }; payee: { name: string; unp: string; account: string; bank: string; bic: string };
   amount: string; currency: string; purpose: string; balance_now: string; balance_after: string; min_balance?: string | null;

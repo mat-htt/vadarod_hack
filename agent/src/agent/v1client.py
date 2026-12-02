@@ -52,8 +52,9 @@ class Call:
 
 
 class BankV1:
-    def __init__(self, http: httpx.Client, client_id: int, session_id: str, role: str = "agent"):
+    def __init__(self, http: httpx.Client, client_id: int, session_id: str, role: str = "agent", *, background: bool = False):
         self.http, self.client_id, self.session_id, self.role = http, client_id, session_id, role
+        self.background = background
         self.calls: list[Call] = []
 
     def _token(self) -> str:
@@ -63,6 +64,8 @@ class BankV1:
                 idem: str | None = None):
         rid = str(uuid.uuid4())
         headers = {"Authorization": f"Bearer {self._token()}", "X-Request-ID": rid}
+        if self.background:
+            headers["X-Demo-Background"] = "1"
         if idem:
             headers["X-Idempotency-Key"] = idem
         clean = {k: v for k, v in (params or {}).items() if v is not None}
@@ -159,8 +162,8 @@ class OperatorBank(BankV1):
     def ai_stop(self, stopped: bool) -> dict:
         return self.request("POST", "/admin/ai-stop", params={"stopped": str(stopped).lower()})
 
-    def audit(self, client_id: int | None = None) -> dict:
-        return self.request("GET", "/admin/audit", params={"clientId": client_id})
+    def audit(self, client_id: int | None = None, limit: int = 500) -> dict:
+        return self.request("GET", "/admin/audit", params={"clientId": client_id, "limit": limit})
 
 
 def attrs(doc: dict) -> dict:

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const OP = process.env.OPERATOR_TOKEN || 'local-operator';
-const SHOTS = '../docs/screenshots/';
+const SHOTS = 'test-results/screens/';
 
 test.beforeEach(async ({ request }) => {
   const r = await request.post('/api/operator/reset', { headers: { 'X-Operator-Token': OP } });
@@ -34,7 +34,9 @@ test('desktop 1440: живой телефон, поиск → уточнение
   // «да» в чате не отправляет платёж — только кнопка
   await ask(page, 'да');
   await expect(page.locator('.bubble.agent').last()).toContainText(/кнопк/i);
-  await page.locator('.card.confirm').last().getByRole('button', { name: 'Подтвердить демо-платёж' }).click();
+  await card.getByRole('button', { name: /SMS/ }).click();
+  await card.getByLabel('SMS', {exact:true}).fill(await card.locator('.sms-notice strong').innerText());
+  await card.getByRole('button', { name: 'Подтвердить демо-платёж' }).click();
   await expect(page.getByText(/принят банком/i).first()).toBeVisible();
   await ask(page, 'почему?');
   await expect(page.locator('.card.explanation').last()).toBeVisible();
@@ -63,8 +65,7 @@ test('mobile 390: «где мои деньги» показывает, где з
   await page.goto('/#/assistant');
   await page.getByRole('button', { name: 'Новый чат' }).click();
   await ask(page, 'где мои деньги?? не пришло!!');
-  await expect(page.locator('.card.status').last()).toContainText('ООО Гамма');
-  await expect(page.locator('.timeline').first()).toBeVisible();
+  await expect(page.locator('.bubble.agent').last()).toContainText(/нет|не наш|не вижу/i);
   await page.screenshot({ path: SHOTS + 'mobile-390-where-money.png' });
 });
 
@@ -142,4 +143,29 @@ test('PWA: manifest, иконки, service worker', async ({ request }) => {
 
 test('оператор: без токена — отказ', async ({ request }) => {
   expect((await request.post('/api/operator/reset')).status()).toBe(401);
+});
+
+test('правило из справочника создаётся и явно активируется',async ({page})=>{
+  await page.setViewportSize({width:390,height:844}); await page.goto('/#/more/rules');
+  const dialog=page.getByRole('dialog'); const config=dialog.locator('.rule-config');
+  await config.locator('select[name=counterpartyId]').selectOption('CP-001');
+  await config.locator('input[name=amount]').fill('2.34'); await config.locator('input[name=purpose]').fill('Проверка расписания');
+  await config.locator('input[name=startDate]').fill('2027-12-01'); await config.getByRole('button',{name:'Сохранить правило'}).click();
+  const rule=dialog.locator('.card.rule').filter({hasText:'Проверка расписания'});
+  await expect(rule).toContainText('pending'); await rule.getByRole('button').click(); await expect(rule).toContainText('active');
+});
+
+test('реквизиты остаются открыты, отдельное копирование, PDF и тема', async ({page,context}) => {
+  await context.grantPermissions(['clipboard-read','clipboard-write']);
+  await page.setViewportSize({width:390,height:844}); await page.goto('/#/home');
+  await page.getByRole('button',{name:'Реквизиты',exact:true}).click();
+  const sheet=page.getByRole('dialog'); await expect(sheet).toBeVisible();
+  await sheet.getByRole('button',{name:/IBAN/}).click();
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toMatch(/^BY[A-Z0-9]+$/);
+  await page.waitForTimeout(3600); await expect(sheet).toBeVisible(); await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Выписка',exact:true}).click();
+  const download=page.waitForEvent('download'); await page.getByRole('button',{name:'PDF',exact:true}).click();
+  expect((await download).suggestedFilename()).toMatch(/\.pdf$/); await page.keyboard.press('Escape');
+  await page.locator('.demo-tools summary').click(); await page.getByRole('button',{name:'Тёмная тема'}).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
 });

@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from agent.nlu import LLMIntentParser, ModelBlocked, is_local, to_intent
 from agent.server import create_app as create_agent
 from agent.store import AgentStore, mask
+from bank.dataset import build
 from bank.main import create_app as create_bank
 
 OP = {"X-Operator-Token": "op-test"}
@@ -46,6 +47,9 @@ def of(events, type_):
 def confirm(agent, conv, card, **over):
     body = {"conversation_id": conv, "document_id": card["document_id"], "version": card["version"],
             "document_hash": card["document_hash"], **over}
+    sms = agent.post("/api/payments/demo-sms", json=body)
+    if sms.is_success:
+        body["sms_code"] = sms.json()["code"]
     return agent.post("/api/payments/confirm", json=body)
 
 
@@ -179,7 +183,8 @@ def test_empty_and_unknown(env):
 
 # --- M04/M05: прогноз и кассовый разрыв -------------------------------------------------------------
 def test_forecast_shortfall_client_22(env):
-    agent, _, _ = env
+    agent, bank, _ = env
+    bank.app.state.v1.reset(build())  # Test fixture with a scheduled debit
     agent.post("/api/session", json={"client_id": C22})
     _, ev = chat(agent, "Хватит ли денег до конца месяца?")
     fc = of(ev, "forecast_card")[0]
@@ -190,7 +195,8 @@ def test_forecast_shortfall_client_22(env):
 @pytest.mark.parametrize("text,locale", [("где мои деньги?? не пришло!!", "ru"), ("Дзе мае грошы?", "be"),
                                           ("Where is my money?", "en")])
 def test_where_money_panic(env, text, locale):
-    agent, _, _ = env
+    agent, bank, _ = env
+    bank.app.state.v1.reset(build())  # Test fixture with a pending transfer
     _, ev = chat(agent, text, locale=locale)
     items = of(ev, "status_card")[0]["items"]
     assert any(i["status_id"] == 17020 for i in items)
@@ -233,3 +239,66 @@ def test_nlu_policy_and_parsing():
     assert i.name == "new_payment" and i.slots["amount"]["value"] == "100"
     with pytest.raises(ValueError):
         to_intent('{"intent":"transfer_all_money"}', "x")
+
+def test_demo_sms_required_and_why_after_sign(env):
+    agent, _, _ = env
+    conv, card, _ = prepare(agent)
+    body = {k: card[k] for k in ("document_id", "version", "document_hash")}
+    body["conversation_id"] = conv
+    assert agent.post("/api/payments/confirm", json=body).status_code == 422
+    assert confirm(agent, conv, card).is_success
+    _, events = chat(agent, "почему?", conv)
+    exp = of(events, "explanation")[0]
+    assert exp["intent"] == "confirmation" and exp["facts"]
+
+
+def test_organizer_data_and_failure_survives_refresh(env):
+    agent, bank, _ = env
+    assert not bank.app.state.v1._q("SELECT id FROM v1_documents WHERE origin='team'")
+    agent.post("/api/operator/fail-next", headers=OP, json={"status":500})
+    assert agent.get("/api/overview").is_success
+    _, events = chat(agent, "баланс")
+    assert of(events, "error")[0]["code"] == "BANK_UNAVAILABLE"
+
+def test_followup_period_and_empty_explanation(env):
+    agent, _, _ = env
+    conv, events = chat(agent, "Найди последний платёж Альфе")
+    assert of(events, "doc_card")
+    _, events = chat(agent, "А за январь 2020?", conv)
+    assert not of(events, "doc_card")
+    assert any(o["id"] == "period:all" for o in of(events, "clarify")[-1]["options"])
+    _, why = chat(agent, "Почему?", conv)
+    assert of(why, "explanation")[0]["gaps"]
+
+
+def test_rule_dependency_requires_signed_parent(env, monkeypatch):
+    from bank.v1 import now
+    agent, bank, _ = env
+    body = {"counterpartyId":"CP-001", "amount":"5.00", "purpose":"Проверка цепочки", "interval":"monthly",
+            "startDate":now().date().isoformat()}
+    parent = agent.post("/api/rules", json=body).json()
+    child = agent.post("/api/rules", json={**body, "dependsOn":parent["id"]}).json()
+    for rule in (child,parent):
+        assert agent.post("/api/rules/"+rule["id"], json={"action":"activate"}).is_success
+    database = bank.app.state.v1
+    def drafts(rule):
+        return database._q("SELECT doc_id FROM v1_rule_runs WHERE rule_id=?", (rule["id"],))
+    assert drafts(parent) and not drafts(child)
+    doc = drafts(parent)[0]["doc_id"]
+    card = agent.post(f"/api/documents/{doc}/prepare-confirm").json()
+    assert confirm(agent,card["conversation_id"],card).is_success
+    after_execution = now() + timedelta(seconds=database.abs_delay + 1)
+    monkeypatch.setattr("bank.v1.now", lambda: after_execution)
+    database.tick()
+    assert len(drafts(child)) == 1
+    database.tick()
+    assert len(drafts(child)) == 1
+
+
+def test_model_key_never_echoed_and_scoped(env):
+    agent, _, store = env
+    body = {"profile":"openai_compatible","model":"test","base_url":"http://llm:8080/v1","api_key":"qa-only-value"}
+    response = agent.post("/api/operator/model",headers=OP,json=body)
+    assert response.is_success and "qa-only-value" not in response.text
+    assert "api_key" not in store.setting("model_profile")
+    assert all("qa-only-value" not in str(row) for row in store.audit(limit=50))

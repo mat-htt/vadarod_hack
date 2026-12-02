@@ -14,14 +14,14 @@ import hmac
 from decimal import Decimal
 import json
 import os
-from datetime import date
+from datetime import datetime, date
 
 import httpx
 from fastapi import FastAPI, Header, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from ipcore.config import Settings, load_settings
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from agent import nlu
 from agent.composer import STATUS_NAMES, Composer
@@ -49,12 +49,22 @@ class ConfirmBody(BaseModel):
     conversation_id: str = Field(max_length=40)
     document_id: int
     version: int
+    sms_code: str = Field(default="", pattern=r"^(?:[0-9]{6})?$")
     document_hash: str = Field(default="", max_length=128)
     locale: str | None = Field(default=None, pattern="^(ru|be|en)$")
 
 
 class RuleBody(BaseModel):
     action: str = Field(pattern="^(activate|pause|delete)$")
+
+
+class NewRule(BaseModel):
+    counterpartyId: str
+    amount: str = Field(max_length=32)
+    purpose: str = Field(min_length=1, max_length=200)
+    interval: str = Field(pattern="^(weekly|monthly)$")
+    startDate: date
+    dependsOn: str | None = None
 
 
 class FailBody(BaseModel):
@@ -64,6 +74,7 @@ class FailBody(BaseModel):
 
 
 class ProfileBody(BaseModel):
+    api_key: SecretStr | None = None
     profile: str = Field(pattern="^(scripted|ollama|openai_compatible)$")
     base_url: str | None = Field(default=None, max_length=300)
     model: str | None = Field(default=None, max_length=120)
@@ -82,9 +93,11 @@ def create_app(bank_http: httpx.Client | None = None, settings: Settings | None 
     operator_token = os.environ.get("OPERATOR_TOKEN") or ""
     secure_cookie = os.environ.get("COOKIE_SECURE", "0") == "1"
 
+    model_keys: dict[tuple[str,str],str] = {}
+
     def composer() -> Composer:
         try:
-            parser = nlu.make_parser(store)
+            parser = nlu.make_parser(store, model_keys)
         except (nlu.ModelBlocked, ValueError):
             parser = None
         return Composer(http, store, settings, nlu=parser)
@@ -133,7 +146,7 @@ def create_app(bank_http: httpx.Client | None = None, settings: Settings | None 
         return _err(401, "NO_SESSION", "Сессия не найдена: обновите страницу")
 
     def bank_for(s: dict) -> BankV1:
-        return BankV1(http, s["client_id"], s["id"])
+        return BankV1(http, s["client_id"], s["id"], background=True)
 
     def client_ids() -> list[dict]:
         return OperatorBank(http).clients()
@@ -273,6 +286,13 @@ def create_app(bank_http: httpx.Client | None = None, settings: Settings | None 
         s = need_session(request)
         return bank_for(s).counterparties(name=name)
 
+    @app.post("/api/rules", status_code=201)
+    def create_rule(body: NewRule, request: Request):
+        session = need_session(request)
+        rule = bank_for(session).create_rule(body.model_dump(mode="json"))
+        store.log("user", "rule_prepared", session=session["id"], client_id=session["client_id"], data={"rule":rule["id"]})
+        return rule
+
     @app.get("/api/rules")
     def rules(request: Request):
         s = need_session(request)
@@ -354,10 +374,32 @@ def create_app(bank_http: httpx.Client | None = None, settings: Settings | None 
     async def not_found(_: Request, __: _NotFound):
         return _err(404, "NOT_FOUND", "Чат не найден")
 
+    def demo_code(rec):
+        digest = hmac.digest(rec["code"].encode(), b"sol62-demo-sms", "sha256")
+        return f"{int.from_bytes(digest[:4], 'big') % 1000000:06d}"
+
+    @app.post("/api/payments/demo-sms")
+    def demo_sms(body: ConfirmBody, request: Request):
+        session = need_session(request)
+        conv = _conv_or_404(session, body.conversation_id)
+        rec = store.confirmation(body.document_id, body.version)
+        if not rec or rec["session_id"] != session["id"] or rec["conv_id"] != conv["id"] or rec["doc_hash"] != body.document_hash:
+            return _err(404, "NOT_FOUND", "Карточка не найдена")
+        expiry = datetime.fromisoformat(rec["expires"])
+        if rec["state"] != "awaiting" or datetime.now(expiry.tzinfo) >= expiry:
+            return _err(409, "CARD_CLOSED", "Карточка закрыта")
+        return JSONResponse({"code": demo_code(rec)}, headers={"Cache-Control": "no-store"})
+
     @app.post("/api/payments/confirm")
     def confirm(body: ConfirmBody, request: Request):
         s = need_session(request)
         conv = _conv_or_404(s, body.conversation_id)
+        rec = store.confirmation(body.document_id, body.version)
+        if rec and (rec["session_id"] != s["id"] or rec["conv_id"] != conv["id"]):
+            return _err(403, "FORBIDDEN", "Карточка принадлежит другому диалогу")
+        if rec and rec["state"] == "awaiting" and rec["doc_hash"] == body.document_hash:
+            if not hmac.compare_digest(demo_code(rec), body.sms_code):
+                return _err(422, "SMS_CODE", "Введите шесть цифр из демо-сообщения")
         r = composer().confirm(s, conv, body.document_id, body.version, body.document_hash, body.locale or s["locale"])
         if not r["ok"]:
             return _err(r["status"], r["code"], r["message"], retry=r.get("retry", False))
@@ -391,7 +433,7 @@ def create_app(bank_http: httpx.Client | None = None, settings: Settings | None 
         cfg = store.setting("model_profile") or {"profile": os.environ.get("NLU_PROFILE", "scripted")}
         return {"version": VERSION, "provider": cfg.get("profile"), "model": cfg.get("model"),
                 "ai_stopped": store.setting("ai_stopped", False), "locales": LOCALES,
-                "demo": True, "confirmation": "DEMO_CONFIRM (имитация подписи, не ЭЦП/SMS)",
+                "demo": True, "confirmation": "DEMO_CONFIRM · код из демо-сообщения",
                 "limits": {"daily": str(settings.daily_limit), "anomaly": str(settings.anomaly_threshold)},
                 "abs_delay_seconds": settings.abs_delay_seconds}
 
@@ -417,7 +459,7 @@ def create_app(bank_http: httpx.Client | None = None, settings: Settings | None 
         if (e := check_operator(x_operator_token)):
             return e
         try:
-            parser = nlu.make_parser(store)
+            parser = nlu.make_parser(store, model_keys)
             model = nlu.probe(parser)
         except (nlu.ModelBlocked, ValueError) as exc:
             model = {"ok": False, "error": str(exc)}
@@ -454,22 +496,25 @@ def create_app(bank_http: httpx.Client | None = None, settings: Settings | None 
     def op_model(body: ProfileBody, x_operator_token: str | None = Header(default=None)):
         if (e := check_operator(x_operator_token)):
             return e
-        cfg = body.model_dump()
+        cfg = body.model_dump(exclude={"api_key"})
         if body.profile != "scripted":
             base = nlu.PROFILES[body.profile]
             url = body.base_url or base["base_url"]
-            if not nlu.is_local(url) and not body.allow_public:
+            if not nlu.is_local(url):
                 return _err(403, "PUBLIC_MODEL_BLOCKED",
                             "Публичная модель: банковские данные не уходят, но текст запросов уйдёт наружу. "
-                            "Нужно явное разрешение allow_public=true.")
+                            "Используйте модель внутри защищённого контура.")
+            if body.api_key is not None:
+                model_keys[(body.profile, url.rstrip("/"))] = body.api_key.get_secret_value()
         store.set_setting("model_profile", cfg)
         store.log("operator", "model_profile", result=body.profile, data={"model": body.model, "public": body.allow_public})
         return cfg
 
     @app.get("/api/operator/trace")
-    def op_trace(client_id: int | None = None, x_operator_token: str | None = Header(default=None)):
+    def op_trace(client_id: int | None = None, full: bool = False, x_operator_token: str | None = Header(default=None)):
         if (e := check_operator(x_operator_token)):
             return e
-        return {"agent": store.audit(client_id=client_id, limit=500), "bank": OperatorBank(http).audit(client_id)}
+        limit = -1 if full else 500
+        return {"agent": store.audit(client_id=client_id, limit=limit), "bank": OperatorBank(http).audit(client_id, limit)}
 
     return app

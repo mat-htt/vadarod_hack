@@ -140,3 +140,28 @@ export const SUGGESTIONS: Record<Locale, string[]> = {
   be: ['Знайдзі мой апошні плацёж пастаўшчыку', 'Хопіць грошай да канца месяца?', 'Дзе мае грошы?', 'Паўтары апошні плацёж Альфе', 'Што на подпіс?'],
   en: ['Find my last supplier payment', 'Will I have enough money until the end of the month?', 'Where is my money?', 'Repeat my last payment to Alfa', 'What is there to sign?'],
 };
+
+const TRACE_LABELS: Record<string,[string,string,string]> = {
+  router:['Ассистент','Асістэнт','Assistant'], llm:['Модель','Мадэль','Model'], guard:['Проверка','Праверка','Check'],
+  intent:['Распознавание запроса','Распазнаванне запыту','Understand the request'],
+  greeting:['Приветствие','Прывітанне','Greeting'], balance:['Остаток на счетах','Астатак на рахунках','Account balance'],
+  find_payment:['Поиск операции','Пошук аперацыі','Find a payment'], repeat_payment:['Повтор операции','Паўтор аперацыі','Repeat payment'],
+  new_payment:['Новый платёж','Новы плацёж','New payment'], where_money:['Статус денег','Стан грошай','Payment status'],
+  forecast:['Прогноз остатка','Прагноз астатку','Balance forecast'], help:['Помощь','Дапамога','Help'],
+  unknown:['Нужно уточнение','Патрэбна ўдакладненне','Clarification needed'], choice:['Выбор пользователя','Выбар карыстальніка','Selected option'],
+  why:['Объяснение','Тлумачэнне','Explanation'], rule:['Регулярный платёж','Рэгулярны плацёж','Scheduled payment'],
+  'GET counterparties':['Поиск в справочнике','Пошук у даведніку','Look up recipients'],
+  'GET client':['Счета клиента','Рахункі кліента','Find client accounts'], 'GET balance':['Проверка остатка','Праверка астатку','Read balance'],
+  'GET documents':['Поиск документов','Пошук дакументаў','Search documents'], 'GET document':['Исходный документ','Зыходны дакумент','Read source document'],
+  'POST documents':['Создание черновика','Стварэнне чарнавіка','Create draft'], 'PATCH document':['Заполнение реквизитов','Запаўненне рэквізітаў','Fill in payment details'],
+  'POST confirmation':['Подготовка подтверждения','Падрыхтоўка пацвярджэння','Request confirmation'],
+  'GET statement':['Чтение выписки','Атрыманне выпіскі','Read statement'], 'GET rules':['Проверка расписания','Праверка раскладу','Read schedule'],
+  'POST revoke':['Отзыв черновика','Адкліканне чарнавіка','Revoke draft'], 'POST rule':['Сохранение правила','Захаванне правіла','Save rule'],
+  checks:['Проверка перед подписью','Праверка перад подпісам','Pre-signing checks'], funds:['Достаточность средств','Дастатковасць сродкаў','Available funds'],
+  amount:['Проверка суммы','Праверка сумы','Validate amount'], check_recipient:['Проверка получателя','Праверка атрымальніка','Validate recipient'],
+  reserve:['Минимальный остаток','Мінімальны астатак','Minimum balance'], daily_limit:['Суточный лимит','Сутачны ліміт','Daily limit'],
+  limits:['Лимит операции','Ліміт аперацыі','Payment limit'], api:['Банк','Банк','Bank']
+};
+export function traceLabel(value:string, locale:Locale) {
+  return TRACE_LABELS[value]?.[{ru:0,be:1,en:2}[locale]] || value;
+}

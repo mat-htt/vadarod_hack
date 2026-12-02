@@ -56,7 +56,7 @@ KEYWORDS: dict[str, list[str]] = {
                  r"\bcash gap\b", r"на 14 дней", r"две недели", r"\b14 days\b", r"два тыдні"],
     "new_payment": [r"\bпереведи", r"\bперевести", r"\bзаплати", r"\bоплати", r"\bоплатить", r"\bотправь", r"\bперечисли",
                     r"\bпералічы", r"\bзаплаці", r"\bаплаці", r"\bпераведзі", r"\bpay\b", r"\btransfer\b", r"\bsend\b",
-                    r"\bсделай платеж", r"\bплатеж на\b", r"\bподготовь (платеж|плат)"],
+                    r"\b(новый платеж|оформи платеж|новы плацеж|новы плацёж|make a new payment)", r"\bсделай платеж", r"\bплатеж на\b", r"\bподготовь (платеж|плат)"],
     "to_sign": [r"на подпис", r"на подпіс", r"\bподпиши", r"\bпадпішы", r"\bto sign\b", r"\bsign\b", r"\bчерновик",
                 r"\bчарнавік", r"\bdrafts?\b", r"ждут подтвержд"],
     "rule": [r"регулярн", r"каждый (месяц|недел)", r"кожны (месяц|тыдзень)", r"штомесяц", r"ежемесячн", r"еженедельн",
@@ -68,8 +68,8 @@ KEYWORDS: dict[str, list[str]] = {
     "balance": [r"\bбаланс", r"\bостат", r"\bрэшт", r"\bbalance\b", r"сколько (у меня )?денег", r"колькі грошай",
                 r"how much (money|do i have)", r"на счет", r"на рахунк"],
     "data_quality": [r"качеств\w* данн", r"провер\w* данн", r"невалидн", r"\bdata quality\b", r"ошибк\w* в данных"],
-    "help": [r"\bпомощь\b", r"\bчто (ты )?умеешь", r"\bшто ўмееш", r"\bwhat can you", r"\bhelp\b", r"\bдапамо"],
-    "greeting": [r"^\s*(привет|здравствуй|добрый|прывітанне|добры дзень|hi|hello|hey)\b"],
+    "help": [r"что (ты )?можешь", r"какие платежи .*доступны", r"\bпомощь\b", r"\bчто (ты )?умеешь", r"\bшто ўмееш", r"\bwhat can you", r"\bhelp\b", r"\bдапамо"],
+    "greeting": [r"\b(скажи привет|поздоров|поздоровася)", r"^\s*(привет|здравствуй|добрый|прывітанне|добры дзень|hi|hello|hey)\b"],
 }
 _REGEX = {k: [re.compile(p) for p in v] for k, v in KEYWORDS.items()}
 
@@ -156,10 +156,13 @@ def parse_period(text: str, today: date) -> dict | None:
     if re.search(r"этот месяц|этом месяце|гэты месяц|this month|текущ\w* месяц", t):
         return {"from": today.replace(day=1).isoformat(), "to": today.isoformat(), "label": "this_month"}
     if re.search(r"недел|тыдзен|тыдня|week", t):
-        return {"from": (today - timedelta(days=7)).isoformat(), "to": today.isoformat(), "label": "week"}
+        return {"from": (today - timedelta(days=6)).isoformat(), "to": today.isoformat(), "label": "week"}
     for month, stems in MONTHS.items():
         if any(re.search(rf"\b{s}", t) for s in stems):
             year = today.year if month <= today.month else today.year - 1
+            explicit_year = re.search(r"\b(19\d{2}|20\d{2})\b", t)
+            if explicit_year:
+                year = int(explicit_year.group(1))
             start = date(year, month, 1)
             end = (date(year + (month == 12), month % 12 + 1, 1) - timedelta(days=1))
             return {"from": start.isoformat(), "to": end.isoformat(), "label": f"month:{month}"}

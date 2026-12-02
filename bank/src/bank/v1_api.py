@@ -50,6 +50,7 @@ class SignBody(BaseModel):
 
 
 class RuleBody(BaseModel):
+    dependsOn: str | None = None
     counterpartyId: str
     amount: str
     purpose: str = Field(max_length=200)
@@ -223,7 +224,7 @@ def install(app, bank: V1Bank) -> None:
     async def v1_failure(request: Request, call_next):
         fail = bank.fail_next
         path = request.url.path
-        if fail and path.startswith("/api/v1/") and not path.startswith("/api/v1/admin") and \
+        if fail and not request.headers.get("X-Demo-Background") and path.startswith("/api/v1/") and not path.startswith("/api/v1/admin") and \
                 (not fail.get("path") or fail["path"] in path):
             fail["count"] -= 1
             if fail["count"] <= 0:

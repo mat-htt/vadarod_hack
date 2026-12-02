@@ -2,11 +2,13 @@
 import { Activity, FileText, Home as HomeIcon, LayoutPanelLeft, MessageSquare, MoreHorizontal, Plus, Smartphone, Sparkles } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, type AuditRow, type Locale } from './api';
-import { fmtDate, fmtMoney, fmtTime, LANG_NAME, short } from './i18n';
+import { traceLabel, fmtDate, fmtMoney, fmtTime, LANG_NAME, short } from './i18n';
 import { MobileApp } from './MobileApp';
 import { Assistant } from './screens/Assistant';
 import { DocDetail } from './screens/Documents';
 import { Home } from './screens/Home';
+import { More } from './screens/More';
+import { Documents } from './screens/Documents';
 import { useApp } from './state';
 import { FiberBackdrop } from './ui/FiberBackdrop';
 import { BrandMark, DemoBadge, OfflineBanner, Row } from './ui/kit';
@@ -31,7 +33,7 @@ function TopBar({ view, setView }: { view: 'phone' | 'workspace'; setView: (v: '
         <button role="tab" aria-selected={view === 'workspace'} className={view === 'workspace' ? 'on' : ''} onClick={() => setView('workspace')}><LayoutPanelLeft size={15} aria-hidden="true" />{t.workspace}</button>
       </div>
       <div className="top-right">
-        <span className={`svc ${serviceOk ? 'ok' : 'down'}`}><i aria-hidden="true" />{serviceOk ? t.serviceOk : t.serviceDown}{meta ? ` · AI: ${meta.provider}` : ''}</span>
+        <span className={`svc ${serviceOk ? 'ok' : 'down'}`}><i aria-hidden="true" />{serviceOk ? t.serviceOk : t.serviceDown}{meta ? ` · AI: ${meta.model || meta.provider}` : ''}</span>
         <div className="lang" role="radiogroup" aria-label={t.language}>
           {(['be', 'ru', 'en'] as Locale[]).map(l => (
             <button key={l} role="radio" aria-checked={locale === l} className={locale === l ? 'on' : ''} onClick={() => setLocale(l)} title={LANG_NAME[l]} lang={l}>{l === 'be' ? 'BE' : l.toUpperCase()}</button>
@@ -85,7 +87,7 @@ function LeftRail() {
 }
 
 function RunTrace({ runId }: { runId: string }) {
-  const { events, setDetail, t } = useApp();
+  const { events, setDetail, t, locale } = useApp();
   const steps = events.filter(e => e.run_id === runId && e.type === 'step');
   const exp = [...events].reverse().find(e => e.type === 'explanation' && e.about_run === runId);
   return (
@@ -94,8 +96,8 @@ function RunTrace({ runId }: { runId: string }) {
       <ol className="trace">
         {steps.map(s => (
           <li key={s.id}><button className={`step st-${s.status}`} onClick={() => setDetail({ kind: 'step', step: s as never, runId })}>
-            <span className={`kind k-${s.kind}`}>{String(s.kind)}</span><span className="st-title">{String(s.title)}</span>
-            <span className="st-sum">{String(s.summary)}</span>{s.ms !== undefined && <span className="ms">{String(s.ms)} ms</span>}
+            <span className={`kind k-${s.kind}`}>{traceLabel(String(s.kind), locale)}</span><span className="st-title">{traceLabel(String(s.title), locale)}</span>
+            <span className="st-sum">{traceLabel(String(s.summary), locale)}</span>{s.ms !== undefined && <span className="ms">{String(s.ms)} ms</span>}
           </button></li>
         ))}
       </ol>
@@ -108,7 +110,7 @@ function Details() {
   const { detail, t, events, locale, overview, convId } = useApp();
   const [audit, setAudit] = useState<AuditRow[]>([]);
   useEffect(() => { if (convId) api<AuditRow[]>(`/audit?conversation_id=${convId}`).then(setAudit).catch(() => setAudit([])); }, [convId, events.length]);
-  const lastRun = [...events].reverse().find(e => e.type === 'done')?.run_id;
+  const lastRun = [...events].reverse().find(e => e.run_id)?.run_id;
   let body: ReactNode;
   if (detail?.kind === 'doc') body = <><h3>{t.details}</h3><DocDetail id={detail.id} /></>;
   else if (detail?.kind === 'step') {
@@ -170,6 +172,7 @@ function Details() {
 }
 
 export function Desktop() {
+  const { route } = useApp();
   const [view, setView] = useState<'phone' | 'workspace'>(() => (localStorage.getItem('sol62.view') as 'phone' | 'workspace') || 'phone');
   useEffect(() => { localStorage.setItem('sol62.view', view); }, [view]);
   return (
@@ -183,8 +186,7 @@ export function Desktop() {
           <div className="stage"><DeviceFrame><MobileApp /></DeviceFrame></div>
         ) : (
           <div className="workspace-wide">
-            <section className="ws-pane chat-pane"><Assistant /></section>
-            <section className="ws-pane home-pane"><Home /></section>
+            <section className="ws-pane">{route.tab === "assistant" ? <Assistant /> : route.tab === "documents" ? <Documents /> : route.tab === "more" ? <More /> : <Home />}</section>
           </div>
         )}
         <Details />
