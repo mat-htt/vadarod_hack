@@ -169,3 +169,31 @@ test('реквизиты остаются открыты, отдельное к�
   await page.locator('.demo-tools summary').click(); await page.getByRole('button',{name:'Тёмная тема'}).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
 });
+
+test('частый платёж можно сохранить и открыть как новый черновик', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/#/assistant');
+  await ask(page,'Оплати Гамме 25 за материалы');
+  const confirm = async () => {
+    const card = page.locator('.card.confirm').last();
+    await card.getByRole('button',{name:/SMS/}).click();
+    await card.getByLabel('SMS',{exact:true}).fill(await card.locator('.sms-notice strong').innerText());
+    await card.getByRole('button',{name:'Подтвердить демо-платёж'}).click();
+  };
+  await confirm();
+  await expect(page.locator('.template-offer')).toHaveCount(1);
+  await ask(page,'оплати ещё раз');
+  await expect(page.getByText(/Повторю документ/)).toBeVisible();
+  await confirm();
+  const offer = page.locator('.template-offer').last();
+  await expect(offer).toContainText('Вы уже подтверждали такой платёж');
+  await offer.locator('summary').click();
+  await offer.getByRole('textbox').fill('Материалы · Гамма');
+  await offer.getByRole('button',{name:'Сохранить как шаблон'}).click();
+  await expect(offer.getByRole('status')).toContainText('Шаблон сохранён');
+  await page.goto('/#/more/templates');
+  await page.getByRole('button',{name:'Подготовить черновик'}).click();
+  await expect(page).toHaveURL(/#\/assistant/);
+  await expect(page.getByText(/Беру заготовку/)).toBeVisible();
+  await expect(page.locator('.card.confirm').last()).toContainText('25,00');
+});

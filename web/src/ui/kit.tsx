@@ -70,12 +70,13 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
     prev.current = document.activeElement;
     ref.current?.focus();
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current(); };
+    const openedAt = location.href;
     history.pushState({ sheet: true }, '');
-    const pop = () => closeRef.current();
+    const pop = () => { if (location.href === openedAt) closeRef.current(); };
     addEventListener('keydown', key); addEventListener('popstate', pop);
     return () => {
       removeEventListener('keydown', key); removeEventListener('popstate', pop);
-      if (history.state?.sheet) history.back();
+      if (history.state?.sheet && location.href === openedAt) history.back();
       (prev.current as HTMLElement | null)?.focus?.();
     };
   }, [open]);

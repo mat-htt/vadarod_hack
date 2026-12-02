@@ -35,6 +35,14 @@ CREATE TABLE IF NOT EXISTS audit (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, kind TEXT, run_id TEXT, conv_id TEXT, session TEXT,
     client_id INTEGER, action TEXT, tool TEXT, request_id TEXT, endpoint TEXT, status INTEGER, ms INTEGER,
     result TEXT, data TEXT);
+CREATE TABLE IF NOT EXISTS payment_templates (
+    id TEXT PRIMARY KEY, client_id INTEGER NOT NULL, fingerprint TEXT NOT NULL, doc_id INTEGER NOT NULL,
+    name TEXT NOT NULL, payee TEXT NOT NULL, amount TEXT NOT NULL, purpose TEXT NOT NULL,
+    UNIQUE (client_id, fingerprint));
+CREATE TABLE IF NOT EXISTS payment_usage (
+    client_id INTEGER NOT NULL, doc_id INTEGER NOT NULL, fingerprint TEXT NOT NULL,
+    PRIMARY KEY (client_id, doc_id));
+CREATE INDEX IF NOT EXISTS payment_usage_frequency ON payment_usage(client_id, fingerprint);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 """
 
@@ -74,8 +82,35 @@ class AgentStore:
 
     def reset(self) -> None:
         with self.lock:
-            for t in ("sessions", "conversations", "events", "runs", "confirmations", "audit"):
+            for t in ("sessions", "conversations", "events", "runs", "confirmations", "audit", "payment_templates", "payment_usage"):
                 self.db.execute(f"DELETE FROM {t}")
+
+    def record_payment_usage(self, client_id, doc_id, fingerprint):
+        with self.lock:
+            self._x("INSERT OR IGNORE INTO payment_usage VALUES (?, ?, ?)", (client_id, doc_id, fingerprint))
+            count = self._q("SELECT COUNT(*) AS n FROM payment_usage WHERE client_id=? AND fingerprint=?",
+                            (client_id, fingerprint))[0]["n"]
+            saved = self._q("SELECT 1 FROM payment_templates WHERE client_id=? AND fingerprint=?",
+                            (client_id, fingerprint))
+            return count >= 2 and not saved
+
+    def save_payment_template(self, client_id, doc_id, fingerprint, name, payee, amount, purpose):
+        with self.lock:
+            self._x("INSERT OR IGNORE INTO payment_templates VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    (secrets.token_hex(8), client_id, fingerprint, doc_id, name, payee, amount, purpose))
+            return dict(self._q("SELECT * FROM payment_templates WHERE client_id=? AND fingerprint=?",
+                                (client_id, fingerprint))[0])
+
+    def payment_templates(self, client_id):
+        return [dict(row) for row in self._q("SELECT * FROM payment_templates WHERE client_id=? ORDER BY name,id",
+                                             (client_id,))]
+
+    def payment_template(self, client_id, template_id):
+        rows = self._q("SELECT * FROM payment_templates WHERE client_id=? AND id=?", (client_id, template_id))
+        return dict(rows[0]) if rows else None
+
+    def delete_payment_template(self, client_id, template_id):
+        self._x("DELETE FROM payment_templates WHERE client_id=? AND id=?", (client_id, template_id))
 
     # --- настройки (активный профиль модели, стоп ИИ) ---------------------------------
     def setting(self, key: str, default=None):

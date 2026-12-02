@@ -355,3 +355,7 @@ details ul { margin: 4px 0; padding-left: 18px; }
 .trace>li,.steps ol>li:not(.plan) {border-inline-start:2px solid var(--green-mid);padding-inline-start:6px;}
 .step {cursor:pointer;}
 [data-theme=dark] .steps .plan {color:var(--muted-ink);}
+
+.template-offer summary {display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:650;}
+.template-offer p,.template-list p {font-size:.875rem;overflow-wrap:anywhere;}
+.template-list article {margin-top:10px;}

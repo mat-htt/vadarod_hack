@@ -46,7 +46,7 @@ KEYWORDS: dict[str, list[str]] = {
                     r"дзе (мае )?грошы", r"грошы (знiклi|зніклі|не прыйшлі)", r"where('?s| is| are)? my money",
                     r"money (is )?(missing|gone|stuck)", r"payment (status|stuck)", r"почему не (исполн|провед|ушел|ушёл)",
                     r"что с (моим )?платеж", r"паник", r"помогите", r"\bsos\b", r"списал[иа]? .*не", r"вернули"],
-    "repeat_payment": [r"\bповтор", r"\bпаўтар", r"\bпавтар", r"\brepeat\b", r"\bеще раз так", r"\bсделай так же",
+    "repeat_payment": [r"\bповтор", r"\bпаўтар", r"\bпавтар", r"\brepeat\b", r"\b(оплати|заплати|отправь|переведи) (его |это |тот же платеж )?(еще раз|снова)\b", r"\bтот же платеж\b", r"\bеще раз так", r"\bсделай так же",
                        r"\bsame (payment|again)\b", r"\bagain\b"],
     "find_payment": [r"\bнайди", r"\bнайти", r"\bпокажи .*плат", r"\bзнайдз", r"\bпакажы", r"\bfind\b", r"\bshow\b.*payment",
                      r"последн\w* (платеж|плат|оплат)", r"апошн\w* плац", r"last (supplier )?payment", r"\bкогда (я )?плат",

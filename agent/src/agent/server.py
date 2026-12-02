@@ -24,7 +24,7 @@ from ipcore.config import Settings, load_settings
 from pydantic import BaseModel, Field, SecretStr
 
 from agent import nlu
-from agent.composer import STATUS_NAMES, Composer
+from agent.composer import STATUS_NAMES, Composer, payment_fingerprint
 from agent.store import AgentStore, mask
 from agent.v1client import BankV1, BankV1Error, OperatorBank, attrs
 
@@ -52,6 +52,11 @@ class ConfirmBody(BaseModel):
     sms_code: str = Field(default="", pattern=r"^(?:[0-9]{6})?$")
     document_hash: str = Field(default="", max_length=128)
     locale: str | None = Field(default=None, pattern="^(ru|be|en)$")
+
+
+class TemplateBody(BaseModel):
+    document_id: int
+    name: str | None = Field(default=None, max_length=80)
 
 
 class RuleBody(BaseModel):
@@ -292,6 +297,36 @@ def create_app(bank_http: httpx.Client | None = None, settings: Settings | None 
         rule = bank_for(session).create_rule(body.model_dump(mode="json"))
         store.log("user", "rule_prepared", session=session["id"], client_id=session["client_id"], data={"rule":rule["id"]})
         return rule
+
+    @app.get("/api/templates")
+    def templates(request: Request):
+        session = need_session(request)
+        return store.payment_templates(session["client_id"])
+
+    @app.post("/api/templates", status_code=201)
+    def save_template(body: TemplateBody, request: Request):
+        session = need_session(request)
+        client_id = session["client_id"]
+        doc = bank_for(session).document(body.document_id)
+        if doc["status"]["id"] not in (17020, 17041):
+            return _err(409, "TEMPLATE_SOURCE", "Выберите принятый банком или исполненный платёж")
+        fields = attrs(doc)
+        payee = fields["COMMON_COLUMNS_CONTRAGENT"]
+        purpose = fields["PAYMENT_PURPOSE"]
+        name = (body.name or "").strip() or str(purpose or payee)[:80]
+        template = store.save_payment_template(client_id, doc["id"], payment_fingerprint(doc), name, payee,
+                                               fields["COMMON_COLUMNS_AMOUNT"], purpose)
+        store.log("user", "template_saved", session=session["id"], client_id=client_id,
+                  data={"template": template["id"], "document": doc["id"]})
+        return template
+
+    @app.delete("/api/templates/{template_id}")
+    def delete_template(template_id: str, request: Request):
+        session = need_session(request)
+        store.delete_payment_template(session["client_id"], template_id)
+        store.log("user", "template_removed", session=session["id"], client_id=session["client_id"],
+                  data={"template": template_id})
+        return {"ok": True}
 
     @app.get("/api/rules")
     def rules(request: Request):

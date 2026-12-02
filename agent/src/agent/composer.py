@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import secrets
 import time
@@ -356,6 +358,17 @@ class Composer:
                 doc = value.split("=", 1)[1] if "=" in value else None
                 if doc:
                     slots = {"doc_id": int(doc)}
+            elif value.startswith("template="):
+                template_id = value.partition("=")[2]
+                template = self.store.payment_template(run.session["client_id"], template_id)
+                if template is None:
+                    text = {"ru": "Шаблон не найден. Откройте список шаблонов или выберите операцию в истории.",
+                            "be": "Шаблон не знойдзены.", "en": "Template not found. Open your saved templates."}[run.locale]
+                    run.exp.gaps.append(text)
+                    yield run.say(text)
+                    return
+                yield from self.repeat_payment(run, {"doc_id": template["doc_id"], "template_name": template["name"]})
+                return
             elif value == "why":
                 yield from self.why(run)
                 return
@@ -509,14 +522,22 @@ class Composer:
     def repeat_payment(self, run: Run, slots: dict) -> Iterator[dict]:
         yield run.ev("plan", steps=steps(run.locale, "plan.repeat"))
         doc_id = slots.get("doc_id")
-        has_name = bool(slots.get("counterparty_id") or slots.get("unp") or slots.get("iban"))
         cps = yield from self.load_counterparties(run)
         cp, hits = (None, [])
         if not doc_id:
             cp, hits = self.resolve_cp(run, cps, slots)
-            has_name = has_name or bool(hits)
-            if not cp and not hits and run.conv.get("context", {}).get("last_doc_id"):
-                doc_id = run.conv["context"]["last_doc_id"]
+            contextual = re.fullmatch(
+                r"(?:(?:повтори(?:те)?|паўтары|repeat)(?: (?:его|это|платеж|этот платеж|последний платеж|it|payment|the payment|again|плацеж))?|"
+                r"(?:оплати|заплати|переведи|отправь)(?: (?:его|это|тот же платеж))? (?:еще раз|снова)|"
+                r"тот же платеж|сделай так же|еще раз так|same payment|again)[.?!]*",
+                norm(slots.get("recipient_text") or "").strip(),
+            )
+            if contextual and not cp and not hits:
+                context = run.conv.get("context", {})
+                doc_id = context.get("last_doc_id") or context.get("last_accepted_doc_id")
+                if not doc_id:
+                    doc_id = next((e["document_id"] for e in reversed(self.store.events(run.conv["id"]))
+                                   if e["type"] == "confirm_update" and e.get("status") == "accepted"), None)
         if not doc_id:
             if not cp:
                 options = self.cp_options(hits or cps)
@@ -542,6 +563,16 @@ class Composer:
                   "en": f"Source document #{view['number']} of {view['date']}: {run.money(view['amount'])} → {view['counterparty']}"}[run.locale],
                  call, doc_id=source["id"])
         yield run.ev("doc_card", document=view, role="source")
+        if slots.get("template_name"):
+            text = {"ru": "Беру заготовку «{name}». Сверяю актуальные реквизиты перед созданием черновика.",
+                    "be": "Бяру шаблон «{name}» і правяраю рэквізіты.",
+                    "en": "Using “{name}”. I’ll check the current details before drafting."}[run.locale]
+            yield run.say(text.format(name=slots["template_name"]))
+        elif doc_id == run.conv.get("context", {}).get("last_accepted_doc_id"):
+            text = {"ru": "Повторю документ №{number} для {recipient}. Это будет новый черновик с отдельным подтверждением.",
+                    "be": "Паўтару дакумент №{number} для {recipient}. Новы чарнавік трэба пацвердзіць.",
+                    "en": "I’ll draft a new payment to {recipient} based on document #{number}. It needs its own confirmation."}[run.locale]
+            yield run.say(text.format(number=view["number"], recipient=view["counterparty"]))
         cp = next((c for c in cps if c["counterparty_id"] == source.get("counterpartyId")), None) or \
             next((c for c in cps if c["name"] == view["counterparty"]), None)
         if not cp:
@@ -1251,13 +1282,16 @@ class Composer:
                              "received": a.get("COMMON_COLUMNS_DATE_RECEIVED"), "reconciled": reconciled})
         conv["pending"] = None
         conv["state"] = "submitted"
+        conv.setdefault("context", {}).update(last_doc_id=doc["id"], last_accepted_doc_id=doc["id"])
         view = self.doc_view(run, doc)
+        frequent = self.store.record_payment_usage(session["client_id"], doc["id"], payment_fingerprint(doc))
         self.store.start_run(run.id, conv["id"], "confirmation", "bank", None, PROMPT_VERSION)
         run.exp.summary = run.exp.decision = text
         run.exp.facts.append({"text": f"№{view['number']} · {view['counterparty']} · {run.money(view['amount'])} · {view['status']}", "doc_id": rec["doc_id"]})
         run.exp.steps.append({"kind":"guard", "title": {"ru":"Пользователь подтвердил платёж", "be":"Карыстальнік пацвердзіў плацёж", "en":"User confirmed payment"}[run.locale]})
         self.store.finish_run(run.id, "done", run.exp.to_json(), 0)
         self._card_update(run, conv, rec["doc_id"], "accepted", text, document=view)
+        run.ev("template_offer", document_id=doc["id"], frequent=frequent)
         self.store.save_conversation(conv)
         return {"ok": True, "status": 200, "document": view, "message": text}
 
@@ -1406,3 +1440,12 @@ def _verify_model_slots(model: Intent, scripted: Intent, message: str) -> Intent
     if isinstance(purpose, str) and purpose in message:
         slots["purpose"] = purpose
     return Intent(model.name, model.confidence, slots, model.lang or scripted.lang, ["model"] + model.matched)
+
+
+def payment_fingerprint(doc: dict) -> str:
+    fields = attrs(doc)
+    keys = ("COMMON_COLUMNS_CUSTOMER_ACCOUNT", "COMMON_COLUMNS_CONTRAGENT_ACCOUNT",
+            "COMMON_COLUMNS_AMOUNT", "PAYMENT_PURPOSE")
+    values = [str(fields.get(k) or "").strip() for k in keys]
+    values[2] = to_str(values[2])
+    return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode()).hexdigest()

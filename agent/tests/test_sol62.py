@@ -302,3 +302,36 @@ def test_model_key_never_echoed_and_scoped(env):
     assert response.is_success and "qa-only-value" not in response.text
     assert "api_key" not in store.setting("model_profile")
     assert all("qa-only-value" not in str(row) for row in store.audit(limit=50))
+
+def test_repeat_after_confirmation_and_save_frequent_template(env):
+    agent, _, _ = env
+    conv, first, _ = prepare(agent)
+    assert agent.post("/api/templates", json={"document_id": first["document_id"]}).status_code == 409
+    assert confirm(agent, conv, first).is_success
+
+    _, events = chat(agent, "оплати ещё раз", conv)
+    second = of(events, "confirm_request")[0]
+    assert second["source_document"]["id"] == first["document_id"]
+    assert second["document_id"] != first["document_id"]
+    assert confirm(agent, conv, second).is_success
+    history = agent.get(f"/api/conversations/{conv}").json()["events"]
+    offers = of(history, "template_offer")
+    assert [offer["frequent"] for offer in offers] == [False, True]
+
+    saved = agent.post("/api/templates", json={"document_id": second["document_id"], "name": "Материалы"})
+    assert saved.status_code == 201
+    template = saved.json()
+    assert template["name"] == "Материалы"
+    assert agent.post("/api/templates", json={"document_id": first["document_id"]}).json()["id"] == template["id"]
+    _, events = chat(agent, choice="action:template=" + template["id"])
+    assert of(events, "confirm_request")[0]["amount"] == second["amount"]
+
+    _, events = chat(agent, "Повтори платёж Неизвестному поставщику", conv)
+    assert of(events, "clarify") and not of(events, "confirm_request")
+    agent.post("/api/session", json={"client_id": C22})
+    assert agent.get("/api/templates").json() == []
+    _, events = chat(agent, choice="action:template=" + template["id"])
+    assert not of(events, "confirm_request")
+    agent.post("/api/session", json={"client_id": C20})
+    assert agent.delete("/api/templates/" + template["id"]).is_success
+    assert agent.get("/api/templates").json() == []

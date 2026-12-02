@@ -6,6 +6,7 @@ import { traceLabel, fmtTime, SUGGESTIONS } from '../i18n';
 import { useApp } from '../state';
 import { ConfirmCard, DocCard, ErrorCard, ExplanationCard, ForecastCard, ListCard, RuleCard, StatusCard } from '../ui/cards';
 import { Voice } from '../ui/Voice';
+import { SavePaymentTemplate } from '../ui/PaymentTemplates';
 import { ErrorBox } from '../ui/kit';
 
 interface RunView { id: string; user?: string; events: AgentEvent[] }
@@ -103,6 +104,7 @@ function RunBlock({ run, cardState, last }: { run: RunView; cardState: Map<numbe
                 </div>
               </div>
             );
+          case 'template_offer': return last && <SavePaymentTemplate key={e.id} documentId={Number(e.document_id)} frequent={Boolean(e.frequent)}/>;
           case 'confirm_request': return <ConfirmCard key={e.id} card={e as unknown as Card} state={cardState.get(Number(e.document_id))} />;
           case 'doc_card': return <DocCard key={e.id} doc={e.document as DocView} role={e.role as string} />;
           case 'status_card': return <StatusCard key={e.id} items={e.items as DocView[]} />;

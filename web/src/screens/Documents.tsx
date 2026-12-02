@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, type ConfirmCard as Card, type DocBrief } from '../api';
 import { fmtDate, fmtMoney, iban4, short } from '../i18n';
 import { useApp } from '../state';
+import { SavePaymentTemplate } from '../ui/PaymentTemplates';
 import { ConfirmCard } from '../ui/cards';
 import { Empty, ErrorBox, Loading, Row, Segmented, Sheet, StatusChip } from '../ui/kit';
 
@@ -64,6 +65,7 @@ export function DocDetail({ id }: { id: number }) {
           <button className="btn btn-ghost" onClick={() => window.print()}><Printer size={15} aria-hidden="true" />{t.print}</button>
         </div>
       )}
+      {(sid === 17020 || sid === 17041) && <SavePaymentTemplate key={doc.id} documentId={doc.id}/>}
       {askRevoke && (
         <div className="confirm-inline" role="alertdialog" aria-label={t.revoke}>
           <p>{t.revokeAsk}</p>

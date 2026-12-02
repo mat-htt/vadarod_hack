@@ -1,8 +1,9 @@
-import { BookOpen, ChevronRight, Download, FileCheck, Globe2, Repeat, Shield, User } from 'lucide-react';
+import { Bookmark, BookOpen, ChevronRight, Download, FileCheck, Globe2, Repeat, Shield, User } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api, type AuditRow, type ClientItem, type Locale, type Rule } from '../api';
 import { fmtDate, fmtMoney, fmtTime, LANG_NAME } from '../i18n';
 import { useApp } from '../state';
+import { PaymentTemplates } from "../ui/PaymentTemplates";
 import { ErrorBox, Loading, Row, Sheet } from '../ui/kit';
 
 function Rules() {
@@ -109,10 +110,11 @@ function Help() {
 }
 
 export function More() {
-  const { t, route, go } = useApp();
+  const { t, route, go, locale } = useApp();
   const sections = [
     { id: 'profile', icon: User, label: `${t.profile} · ${t.settings}`, body: <Profile /> },
     { id: 'language', icon: Globe2, label: t.language, body: <Language /> },
+    { id: 'templates', icon: Bookmark, label: {ru:'Шаблоны платежей',be:'Шаблоны плацяжоў',en:'Payment templates'}[locale], body: <PaymentTemplates/> },
     { id: 'rules', icon: Repeat, label: t.rules, body: <Rules /> },
     { id: 'audit', icon: FileCheck, label: t.audit, body: <Audit /> },
     { id: 'help', icon: BookOpen, label: t.help, body: <Help /> },
